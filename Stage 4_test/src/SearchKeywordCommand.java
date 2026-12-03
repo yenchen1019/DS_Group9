@@ -54,17 +54,15 @@ public class SearchKeywordCommand extends AbstractCommand {
             dictionary.entries().forEach(initialCategories::put);
             for (Keyword k : keywords) initialCategories.putIfAbsent(k.getName(), k.getCategory());
             
-            // 【關鍵修改 1：自動拆字擦邊加分】將使用者的中文查詢拆成單字，加入計分字典
-            String cleanQuery = rawQuery.replaceAll("[^\\p{L}\\p{Nd}]", ""); 
-            for (int i = 0; i < cleanQuery.length(); i++) {
-                String singleChar = String.valueOf(cleanQuery.charAt(i));
-                // 只針對中文字拆解 (避免英文字母 a, e 等瘋狂洗分)
-                if (singleChar.matches("[\\u4e00-\\u9fa5]")) {
-                    initialCategories.putIfAbsent(singleChar, KeywordCategory.EXTENDED);
-                    // 加入 keywords 列表，讓終端機能印出命中次數
-                    if (keywords.stream().noneMatch(k -> k.getName().equals(singleChar))) {
-                        keywords.add(new Keyword(singleChar, KeywordCategory.EXTENDED, 0));
-                    }
+            // 【關鍵修改 1：自動拆字擦邊加分】
+            // 只拆「沒命中字典的查詢詞」(QUERY，且 2 字以上)，例如「桌墊」→ 桌/墊。
+            // QueryProcessor.parse() 已經切掉「的、有、和」等連接詞，字典詞(電影、動畫…)也不會被拆，
+            // 再用 FILLER_CHARS 擋掉漏網的虛字，避免「的」這種字在網頁裡出現幾百次而灌分。
+            for (String single : charsToSplit(keywords)) {
+                initialCategories.putIfAbsent(single, KeywordCategory.EXTENDED);
+                // 加入 keywords 列表，讓終端機能印出命中次數
+                if (keywords.stream().noneMatch(k -> k.getName().equals(single))) {
+                    keywords.add(new Keyword(single, KeywordCategory.EXTENDED, 0));
                 }
             }
 
@@ -149,6 +147,26 @@ public class SearchKeywordCommand extends AbstractCommand {
         } catch (Exception e) {
             error = e;
         }
+    }
+
+    /** 不拿來擦邊計分的虛字（在一般中文網頁出現頻率極高） */
+    private static final String FILLER_CHARS = "的了和與及或是在有我你他她它們這那也就都不一個之而以於為把被從到嗎呢吧啊";
+
+    /** 從查詢詞中挑出要拆成單字擦邊計分的中文字（不重複、依出現順序） */
+    static List<String> charsToSplit(List<Keyword> keywords) {
+        Set<String> out = new LinkedHashSet<>();
+        for (Keyword k : keywords) {
+            if (k.getCategory() != KeywordCategory.QUERY) continue;
+            String name = k.getName();
+            if (name.codePointCount(0, name.length()) < 2) continue; // 單字查詢詞本身就會計分，不用再拆
+            for (int i = 0; i < name.length(); i++) {
+                char c = name.charAt(i);
+                if (String.valueOf(c).matches("[\\u4e00-\\u9fa5]") && FILLER_CHARS.indexOf(c) < 0) {
+                    out.add(String.valueOf(c));
+                }
+            }
+        }
+        return new ArrayList<>(out);
     }
 
     /** 判斷網頁是否與原查詢有「擦邊」關係 */
