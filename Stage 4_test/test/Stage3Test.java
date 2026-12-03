@@ -81,8 +81,8 @@ public class Stage3Test {
             for (Node c : first.getRoot().getChildren()) expected += c.getSum() * 0.5;
             check("網站總分 = 根頁 + Σ子頁×0.5", round(first.getScore()), round(expected));
 
-            // 手算根頁分數：標題+摘要+正文中 狗×3(+5)、電影×3(+5)、導演×1(+5)、拍攝×1(+3)、影評×1(+1)
-            check("根頁分數", round(first.getRoot().getSum()), 3 * 5 + 3 * 5 + 5 + 3 + 1.0);
+            // 手算根頁分數：標題+摘要+正文中 狗×3(查詢詞+5)、電影×3(核心詞+10)、導演×1(核心詞+10)、拍攝×1(+3)、影評×1(+1)
+            check("根頁分數", round(first.getRoot().getSum()), 3 * 5 + 3 * 10 + 10 + 3 + 1.0);
 
             SearchOptions filtered = new SearchOptions();
             filtered.filter = "導演";
