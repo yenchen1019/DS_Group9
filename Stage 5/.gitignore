@@ -2,3 +2,4 @@ out/
 config.properties
 node_modules/
 web-dist/
+uploads/

@@ -1,4 +1,5 @@
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -20,17 +21,17 @@ public class SearchKeywordCommand extends AbstractCommand {
     private final Ranker ranker;
     private final Consumer<String> log;
 
+    private final Language language;   // 查詢的語言（用 Unicode 文字系統判斷），決定搜尋設定與搜尋字
     private SearchResult result;
     private Exception error;
     private String secondQuery;   // 第二次搜尋送出的字串（顯示用），沒有第二次搜尋時為 null
     private String notice;        // 要提醒使用者的訊息（例如第二次搜尋失敗）
-    private boolean merchMode;    // 是否進入周邊模式（結果會把相關紀錄片排在最前面）
 
-    /** 和查詢詞相關的網站少於這個數量時，補搜相關紀錄片與電影周邊 */
-    private static final int MIN_RELATED_SITES = 5;
-
-    /** 周邊模式下，最多把幾部相關紀錄片排在最前面 */
-    private static final int MAX_PINNED_DOCUMENTARIES = 3;
+    /** 紀錄片至少要有這個分數才歸類為「相關紀錄片」（擋掉只有 hashtag、讀不到內容的頁面） */
+    private static final double MIN_DOCUMENTARY_SCORE = 50;
+    /** 歸類為「電影」：根頁的電影詞至少出現這麼多次，而且分布在至少這麼多種類別 */
+    private static final int MIN_MOVIE_KEYWORD_HITS = 5;
+    private static final int MIN_MOVIE_CATEGORIES = 2;
 
     public SearchKeywordCommand(String rawQuery, List<Keyword> keywords, SearchOptions options,
                                 KeywordDictionary dictionary, QueryProcessor queryProcessor,
@@ -40,6 +41,7 @@ public class SearchKeywordCommand extends AbstractCommand {
         this.options = options;
         this.dictionary = dictionary;
         this.queryProcessor = queryProcessor;
+        this.language = queryProcessor.getLanguage();
         this.api = api;
         this.handler = new HtmlHandler(options.timeoutSeconds);
         this.urlFilter = new UrlFilter(handler);
@@ -56,6 +58,8 @@ public class SearchKeywordCommand extends AbstractCommand {
 
             // 實際送給 API 的搜尋字串 (例如："小熊 電影作品 主演")
             String searchQuery = queryProcessor.buildSearchQuery(rawQuery, keywords);
+            log.accept("【語言】" + language.getLabel() + "（依 Unicode 文字系統判斷），搜尋 " + language.getHl()
+                    + " / " + language.getGl().toUpperCase(Locale.ROOT) + " 的結果");
             log.accept("【初次搜尋】送出搜尋：「" + searchQuery + "」 (來源：" + api.describe() + ")");
             
             // ================== 建立計分字典 (支援擦邊拆字) ==================
@@ -70,9 +74,11 @@ public class SearchKeywordCommand extends AbstractCommand {
             // 擦邊過濾用的詞：要在 keywords 加入單字/延伸詞「之前」先算好
             List<String> relatedTerms = borderlineTerms(keywords);
             // 使用者輸入、不在字典裡的完整查詢詞（例如「杯子」），用來判斷紀錄片是不是在講這個東西
+            // 查詢像人名（郁方）時，補充搜尋只找紀錄片、不找「電影周邊」；要在 keywords 加入拆字之前判斷
+            boolean personQuery = QueryProcessor.looksLikePersonName(keywords);
             List<String> queryWords = keywords.stream()
                     .filter(k -> k.getCategory() == KeywordCategory.QUERY)
-                    .map(k -> k.getName().toLowerCase(Locale.ROOT)).collect(Collectors.toList());
+                    .map(k -> k.getName().toLowerCase(Locale.ROOT)).collect(Collectors.toCollection(ArrayList::new));
 
             for (String single : charsToSplit(keywords)) {
                 initialCategories.putIfAbsent(single, KeywordCategory.SPLIT);
@@ -86,6 +92,33 @@ public class SearchKeywordCommand extends AbstractCommand {
 
             // 執行第一次搜尋並取得候選網頁
             List<Tree> firstPassTrees = performSearchPass(searchQuery, initialMatcher, initialCategories, new HashSet<>());
+
+            // 【相近寫法】結果完全沒有查詢詞時（打錯字、片假名／平假名不同），搜尋引擎多半已經自動修正。
+            // 從結果標題找最接近的寫法（ジイカワ → ちいかわ），之後的過濾、計分與搜尋都改用它
+            String searchBase = queryProcessor.normalize(rawQuery);
+            if (!queryWords.isEmpty() && firstPassTrees.stream().noneMatch(t -> containsQueryWord(t, queryWords))) {
+                String alias = null;
+                for (String w : List.copyOf(queryWords)) {
+                    alias = findSimilarSpelling(firstPassTrees, w);
+                    if (alias != null) {
+                        addNotice("找不到「" + w + "」，改用相近的寫法「" + alias + "」");
+                        break;
+                    }
+                }
+                if (alias != null) {
+                    String low = alias.toLowerCase(Locale.ROOT);
+                    queryWords.add(low);
+                    relatedTerms.add(low);
+                    initialCategories.put(alias, KeywordCategory.QUERY);
+                    keywords.add(new Keyword(alias, KeywordCategory.QUERY, 0));
+                    initialMatcher = new TermMatcher(initialCategories.keySet());
+                    for (Tree t : firstPassTrees) {
+                        for (Node n : t.toList()) n.buildKeywords(initialMatcher, initialCategories);
+                        t.computeScore();
+                    }
+                    searchBase = alias;
+                }
+            }
             
             // 【關鍵修改 2：寬鬆的擦邊過濾】只要命中任何一個字元就保留
             for (Tree t : firstPassTrees) {
@@ -104,96 +137,102 @@ public class SearchKeywordCommand extends AbstractCommand {
             List<String> searched = new ArrayList<>();      // 第二次之後送出的搜尋（顯示用）
             TermMatcher scoringMatcher = initialMatcher;     // 補充搜尋要用和其他網頁相同的計分字典
             Map<String, KeywordCategory> scoringCategories = initialCategories;
-            String base = queryProcessor.normalize(rawQuery);
+            String base = searchBase;   // 往下找（紀錄片、周邊、擴大搜尋）用的查詢；有相近寫法時用相近寫法
 
             // 第二次之後的搜尋失敗（API 額度用完、網路不穩…）時保留已取得的結果，不讓整個搜尋失敗
-            try {
-                if (!options.expand) {
-                    log.accept("【語意分析】已關閉擴展搜尋（--no-expand），只用第一次搜尋的結果。");
-                } else if (isMerchMode(firstPassRanked, keywords)) {
-                    // 【周邊模式】初次結果大多是購物頁面 → 使用者在找商品，
-                    // 改找「這個東西的紀錄片」（例如製作杯子的紀錄片）與「電影周邊」版本的商品
-                    log.accept("【周邊模式】初次結果多為購物頁面，改找相關紀錄片與電影周邊商品");
-                    searchDocumentariesAndMerch(base, scoringMatcher, scoringCategories,
+            if (!options.expand) {
+                log.accept("【語意分析】已關閉擴展搜尋（--no-expand），只用第一次搜尋的結果。");
+            } else {
+                // 第 1 步：找電影（語意分析找延伸詞，再搜一次）
+                try {
+                    if (!firstPassRanked.isEmpty()) {
+                        log.accept("【語意分析】開始從初步結果擷取延伸關鍵字...");
+                        List<String> extendedTerms = new ArrayList<>(SemanticAnalyzer.extractExtendedKeywords(
+                                treesForAnalysis(firstPassRanked, queryWords), keywords, 2, language));
+
+                        extendedTerms.removeIf(dictionary::contains);   // 字典裡已經有的詞（comedy）不用再當延伸詞
+                        if (!extendedTerms.isEmpty()) {
+                            log.accept("【語意分析】發現延伸關鍵字：" + String.join(", ", extendedTerms) + "，啟動擴展搜尋...");
+
+                            List<Keyword> combinedKeywords = new ArrayList<>(keywords);
+                            Map<String, KeywordCategory> extendedCategories = new LinkedHashMap<>(initialCategories);
+                            for (String term : extendedTerms) {
+                                combinedKeywords.add(new Keyword(term, KeywordCategory.EXTENDED, 0));
+                                extendedCategories.putIfAbsent(term, KeywordCategory.EXTENDED);
+                            }
+                            TermMatcher extendedMatcher = new TermMatcher(extendedCategories.keySet());
+                            String extendedQuery = searchQuery + " " + String.join(" ", extendedTerms);
+                            log.accept("【擴展搜尋】送出搜尋：「" + extendedQuery + "」");
+
+                            List<Tree> extendedTrees = performSearchPass(extendedQuery, extendedMatcher, extendedCategories,
+                                    seenUrlKeys(firstPassTrees));
+                            offsetOriginalRanks(firstPassTrees, extendedTrees);
+                            secondPassTrees.addAll(extendedTrees);
+                            searched.add("擴展搜尋「" + extendedQuery + "」");
+                            secondQuery = String.join("、", searched);
+
+                            // 更新第一次網頁的分數
+                            for (Tree t : firstPassTrees) {
+                                for (Node n : t.toList()) n.buildKeywords(extendedMatcher, extendedCategories);
+                                t.computeScore();
+                            }
+                            scoringMatcher = extendedMatcher;
+                            scoringCategories = extendedCategories;
+                            keywords.clear();
+                            keywords.addAll(combinedKeywords);
+                        } else {
+                            log.accept("【語意分析】未發現足夠的延伸關鍵字，保持原結果。");
+                        }
+                    }
+                } catch (InterruptedException e) {
+                    throw e;
+                } catch (Exception e) {
+                    addNotice("擴展搜尋失敗（" + e.getMessage() + "）");
+                }
+
+                // 第 2～4 步：電影找不到才找紀錄片，紀錄片也找不到才找電影周邊；結果不滿 top 個時也繼續往下找來補
+                int target = options.top;
+                List<Tree> current = buildResults(concat(firstPassTrees, secondPassTrees), relatedTerms, queryWords, true);
+                boolean hasMovie = hasType(current, ResultType.MOVIE);
+                if (!hasMovie || current.size() < target) {
+                    log.accept(hasMovie
+                            ? "【紀錄片搜尋】結果只有 " + current.size() + " 個，補找相關紀錄片"
+                            : "【紀錄片搜尋】沒有找到相關電影，改找「" + base + "」的紀錄片");
+                    searchMore(base + " " + language.getDocumentaryWord(), "紀錄片搜尋", scoringMatcher, scoringCategories,
                             firstPassTrees, secondPassTrees, searched);
-                } else if (!firstPassRanked.isEmpty()) {
-                    log.accept("【語意分析】開始從初步結果擷取延伸關鍵字...");
-                    List<String> extendedTerms = SemanticAnalyzer.extractExtendedKeywords(
-                            treesForAnalysis(firstPassRanked, queryWords), keywords, 2);
+                    current = buildResults(concat(firstPassTrees, secondPassTrees), relatedTerms, queryWords, true);
+                    boolean hasDoc = hasType(current, ResultType.DOCUMENTARY);
 
-                    if (!extendedTerms.isEmpty()) {
-                        log.accept("【語意分析】發現延伸關鍵字：" + String.join(", ", extendedTerms) + "，啟動擴展搜尋...");
-
-                        List<Keyword> combinedKeywords = new ArrayList<>(keywords);
-                        Map<String, KeywordCategory> extendedCategories = new LinkedHashMap<>(initialCategories);
-                        for (String term : extendedTerms) {
-                            combinedKeywords.add(new Keyword(term, KeywordCategory.EXTENDED, 0));
-                            extendedCategories.putIfAbsent(term, KeywordCategory.EXTENDED);
-                        }
-                        TermMatcher extendedMatcher = new TermMatcher(extendedCategories.keySet());
-                        String extendedQuery = searchQuery + " " + String.join(" ", extendedTerms);
-                        log.accept("【擴展搜尋】送出搜尋：「" + extendedQuery + "」");
-
-                        List<Tree> extendedTrees = performSearchPass(extendedQuery, extendedMatcher, extendedCategories,
-                                seenUrlKeys(firstPassTrees));
-                        offsetOriginalRanks(firstPassTrees, extendedTrees);
-                        secondPassTrees.addAll(extendedTrees);
-                        searched.add("擴展搜尋「" + extendedQuery + "」");
-                        secondQuery = String.join("、", searched);
-
-                        // 更新第一次網頁的分數
-                        for (Tree t : firstPassTrees) {
-                            for (Node n : t.toList()) n.buildKeywords(extendedMatcher, extendedCategories);
-                            t.computeScore();
-                        }
-                        scoringMatcher = extendedMatcher;
-                        scoringCategories = extendedCategories;
-                        keywords.clear();
-                        keywords.addAll(combinedKeywords);
-                    } else {
-                        log.accept("【語意分析】未發現足夠的延伸關鍵字，保持原結果。");
+                    // 人名（郁方）不找電影周邊
+                    if (!personQuery && ((!hasMovie && !hasDoc) || current.size() < target)) {
+                        log.accept(hasMovie || hasDoc
+                                ? "【周邊搜尋】結果只有 " + current.size() + " 個，補找電影周邊"
+                                : "【周邊搜尋】沒有找到相關電影或紀錄片，改找「" + base + "」的電影周邊");
+                        searchMore(base + " " + language.getMerchWord(), "周邊搜尋", scoringMatcher, scoringCategories,
+                                firstPassTrees, secondPassTrees, searched);
+                        current = buildResults(concat(firstPassTrees, secondPassTrees), relatedTerms, queryWords, true);
                     }
 
-                    // 【補充搜尋】跟查詢詞相關的網站太少（例如「吸管」只有幾個），補搜相關紀錄片與電影周邊，
-                    // 填補之後被拿掉的無關結果（吸血鬼、吸毒人生）的位置
-                    int related = countRelated(firstPassTrees, secondPassTrees, relatedTerms, queryWords);
-                    if (!queryWords.isEmpty() && related < MIN_RELATED_SITES) {
-                        log.accept("【補充搜尋】和「" + base + "」相關的網站只有 " + related + " 個，補搜相關紀錄片與電影周邊");
-                        searchDocumentariesAndMerch(base, scoringMatcher, scoringCategories,
+                    // 還不滿 top 個：用不加「電影」的原始查詢再找一次，補成 top 個
+                    if (current.size() < target && !base.equals(searchQuery)) {
+                        log.accept("【擴大搜尋】結果只有 " + current.size() + " 個，用「" + base + "」再找一次");
+                        searchMore(base, "擴大搜尋", scoringMatcher, scoringCategories,
                                 firstPassTrees, secondPassTrees, searched);
                     }
                 }
-            } catch (InterruptedException e) {
-                throw e;
-            } catch (Exception e) {
-                // 已經成功的搜尋結果（例如紀錄片搜尋）保留，失敗的那次不加入
-                addNotice("第二次搜尋失敗（" + e.getMessage() + "），只顯示已取得的結果");
             }
 
             // ================== 最終統整與排序 ==================
             boManager.clear();
-            
-            for (Tree t : firstPassTrees) {
-                if (isBorderlineRelated(t, relatedTerms)) boManager.add(t);
-            }
-            for (Tree t : secondPassTrees) {
-                if (isBorderlineRelated(t, relatedTerms)) boManager.add(t);
-            }
-            
-            List<Tree> finalRanked = dedupeByTitle(ranker.rank(boManager.getBo()));
-            // 只要有網站含完整查詢詞，就拿掉完全沒有的（只沾到拆字的「吸血鬼」）；一個都沒有時保留擦邊結果並提醒
-            List<Tree> onlyRelated = keepOnlyRelated(finalRanked, queryWords);
-            if (onlyRelated.isEmpty() && !finalRanked.isEmpty()) {
+            for (Tree t : concat(firstPassTrees, secondPassTrees)) boManager.add(t);
+            List<Tree> finalRanked = buildResults(boManager.getBo(), relatedTerms, queryWords, false);
+            if (!finalRanked.isEmpty() && keepOnlyRelated(finalRanked, queryWords).isEmpty()) {
                 addNotice("找不到完全符合「" + base + "」的網頁，以下是擦邊相關的結果");
-            } else {
-                finalRanked = onlyRelated;
             }
-            if (merchMode) finalRanked = pinDocumentaries(finalRanked, queryWords, MAX_PINNED_DOCUMENTARIES);
-            List<Tree> filtered = ranker.filter(finalRanked, options.filter);
-            
+
             // 候選網站數用「去掉重複標題之後」的數量，才會和畫面列出的網站對得上
-            result = new SearchResult(rawQuery, searchQuery, secondQuery, notice, keywords, api.describe(),
-                    finalRanked.size(), ranker.topN(filtered, options.top),
+            result = new SearchResult(rawQuery, language, searchQuery, secondQuery, notice, keywords, api.describe(),
+                    finalRanked.size(), ranker.topN(finalRanked, options.top),
                     System.currentTimeMillis() - startTime);
 
         } catch (InterruptedException e) {
@@ -261,7 +300,7 @@ public class SearchKeywordCommand extends AbstractCommand {
     }
 
     private List<Tree> performSearchPass(String query, TermMatcher matcher, Map<String, KeywordCategory> categories, Set<String> seenUrls) throws Exception {
-        List<Node> candidates = dedupe(api.search(query, options.limit));
+        List<Node> candidates = dedupe(api.search(query, options.limit, language));
         List<Tree> parsedTrees = new ArrayList<>();
         
         if(candidates.isEmpty()) return parsedTrees;
@@ -340,13 +379,15 @@ public class SearchKeywordCommand extends AbstractCommand {
      * 例如「【瑪思特】3D情境桌上墊(60x34cm) - 全電商」和「【瑪思特】3D情境桌上墊(60x34cm)」視為同一個。
      * trees 必須已經依分數排序。
      */
-    private List<Tree> dedupeByTitle(List<Tree> trees) {
+    private List<Tree> dedupeByTitle(List<Tree> trees) { return dedupeByTitle(trees, false); }
+
+    private List<Tree> dedupeByTitle(List<Tree> trees, boolean quiet) {
         Set<String> seenTitles = new HashSet<>();
         List<Tree> out = new ArrayList<>();
         for (Tree t : trees) {
             String key = titleKey(t.getRoot().getTitle());
             if (key.length() >= 4 && !seenTitles.add(key)) {
-                log.accept("略過重複標題：" + t.getRoot().getTitle() + " (" + t.getRoot().getUrl() + ")");
+                if (!quiet) log.accept("略過重複標題：" + t.getRoot().getTitle() + " (" + t.getRoot().getUrl() + ")");
                 continue;
             }
             out.add(t);
@@ -391,48 +432,47 @@ public class SearchKeywordCommand extends AbstractCommand {
         return out;
     }
 
-    /** 通過擦邊過濾、而且含完整查詢詞的網站數 */
-    private static int countRelated(List<Tree> first, List<Tree> second, List<String> relatedTerms, List<String> queryWords) {
-        int n = 0;
-        for (List<Tree> list : List.of(first, second)) {
-            for (Tree t : list) if (isBorderlineRelated(t, relatedTerms) && containsQueryWord(t, queryWords)) n++;
-        }
-        return n;
+    /**
+     * 把取得的網站整理成最後要顯示的清單：擦邊過濾 → 依分數排序 → 去掉重複標題 →
+     * 拿掉沒有完整查詢詞的（一個都沒有時保留擦邊結果）→ 篩選條件 → 依類別排列。
+     * 搜尋過程中也用它來檢查「有沒有電影」「結果夠不夠 10 個」，所以和最後顯示的一致。
+     */
+    private List<Tree> buildResults(List<Tree> trees, List<String> relatedTerms, List<String> queryWords, boolean quiet) {
+        List<Tree> candidates = new ArrayList<>();
+        for (Tree t : trees) if (isBorderlineRelated(t, relatedTerms)) candidates.add(t);
+        List<Tree> ranked = dedupeByTitle(ranker.rank(candidates), quiet);
+        List<Tree> related = keepOnlyRelated(ranked, queryWords);
+        if (!related.isEmpty()) ranked = related;
+        return orderByType(ranker.filter(ranked, options.filter), queryWords);
     }
 
-    /**
-     * 搜尋「查詢 紀錄片」與「查詢 電影周邊」，結果加進 secondPassTrees，並讓最後的排序把相關紀錄片排在最前面。
-     * 紀錄片搜尋失敗只提醒、繼續找周邊；周邊搜尋失敗則把例外往外丟，由外層保留已取得的結果。
-     */
-    private void searchDocumentariesAndMerch(String base, TermMatcher matcher, Map<String, KeywordCategory> categories,
-                                             List<Tree> firstPassTrees, List<Tree> secondPassTrees,
-                                             List<String> searched) throws Exception {
-        merchMode = true;
-        String docQuery = base + " 紀錄片";
-        log.accept("【紀錄片搜尋】送出搜尋：「" + docQuery + "」");
+    private static boolean hasType(List<Tree> trees, ResultType type) {
+        return trees.stream().anyMatch(t -> t.getType() == type);
+    }
+
+    private static List<Tree> concat(List<Tree> a, List<Tree> b) {
+        List<Tree> out = new ArrayList<>(a);
+        out.addAll(b);
+        return out;
+    }
+
+    /** 再送一次搜尋，結果加進 secondPassTrees；失敗只提醒，不影響已取得的結果 */
+    private void searchMore(String query, String label, TermMatcher matcher, Map<String, KeywordCategory> categories,
+                            List<Tree> firstPassTrees, List<Tree> secondPassTrees, List<String> searched)
+            throws InterruptedException {
+        log.accept("【" + label + "】送出搜尋：「" + query + "」");
         try {
-            List<Tree> fetched = new ArrayList<>(firstPassTrees);
-            fetched.addAll(secondPassTrees);
-            List<Tree> docTrees = performSearchPass(docQuery, matcher, categories, seenUrlKeys(fetched));
-            offsetOriginalRanks(fetched, docTrees);
-            secondPassTrees.addAll(docTrees);
-            searched.add("紀錄片搜尋「" + docQuery + "」");
+            List<Tree> fetched = concat(firstPassTrees, secondPassTrees);
+            List<Tree> found = performSearchPass(query, matcher, categories, seenUrlKeys(fetched));
+            offsetOriginalRanks(fetched, found);
+            secondPassTrees.addAll(found);
+            searched.add(label + "「" + query + "」");
             secondQuery = String.join("、", searched);
         } catch (InterruptedException e) {
             throw e;
         } catch (Exception e) {
-            addNotice("紀錄片搜尋失敗（" + e.getMessage() + "）");
+            addNotice(label + "失敗（" + e.getMessage() + "）");
         }
-
-        String merchQuery = base + " 電影周邊";
-        log.accept("【周邊搜尋】送出搜尋：「" + merchQuery + "」");
-        List<Tree> fetched = new ArrayList<>(firstPassTrees);
-        fetched.addAll(secondPassTrees);
-        List<Tree> merchTrees = performSearchPass(merchQuery, matcher, categories, seenUrlKeys(fetched));
-        offsetOriginalRanks(fetched, merchTrees);
-        secondPassTrees.addAll(merchTrees);
-        searched.add("周邊搜尋「" + merchQuery + "」");
-        secondQuery = String.join("、", searched);
     }
 
     private static boolean containsQueryWord(Tree tree, List<String> queryWords) {
@@ -443,8 +483,83 @@ public class SearchKeywordCommand extends AbstractCommand {
         return false;
     }
 
+    /**
+     * 在結果的標題與摘要裡找和查詢詞最接近的寫法（片假名、平假名視為相同，大小寫不分）：
+     * 長度相近、編輯距離（差幾個字）在 1 以內（5 字以上可差 2），而且出現在至少 2 個網站。
+     * 例如「ジイカワ」→「ちいかわ」（只差一個字）、「チイカワ」→「ちいかわ」（只差片假名／平假名）、
+     * 「chiikwa」→「chiikawa」。找不到回傳 null。
+     */
+    static String findSimilarSpelling(List<Tree> trees, String queryWord) {
+        String q = foldKana(queryWord.toLowerCase(Locale.ROOT));
+        int len = q.codePointCount(0, q.length());
+        if (len < 2 || len != q.length()) return null;          // 太短、或含罕用字（surrogate）時不猜
+        int maxDist = len <= 4 ? 1 : 2;
+        Map<String, Set<String>> sites = new HashMap<>();         // 候選寫法 → 出現在哪些網站
+        Map<String, Integer> distance = new HashMap<>();
+        Set<String> wholeWord = new HashSet<>();                  // 曾以完整的詞出現（前後是邊界）
+        for (Tree t : trees) {
+            String text = t.getRoot().getTitle() + " " + t.getRoot().getSnippet();
+            String folded = foldKana(text.toLowerCase(Locale.ROOT));
+            if (folded.length() != text.length()) continue;
+            for (int w = Math.max(2, len - 1); w <= len + 1; w++) {
+                for (int i = 0; i + w <= folded.length(); i++) {
+                    String window = folded.substring(i, i + w);
+                    if (!window.codePoints().allMatch(Character::isLetterOrDigit)) continue;
+                    int d = editDistance(q, window);
+                    if (d > maxDist) continue;
+                    String original = text.substring(i, i + w);
+                    if (original.equalsIgnoreCase(queryWord)) continue;   // 就是查詢詞本身
+                    sites.computeIfAbsent(original, k -> new HashSet<>()).add(Node.hostOf(t.getRoot().getUrl()));
+                    distance.merge(original, d, Math::min);
+                    if (isBoundary(text, i - 1, text.charAt(i)) && isBoundary(text, i + w, text.charAt(i + w - 1))) {
+                        wholeWord.add(original);
+                    }
+                }
+            }
+        }
+        // 優先順序：差最少字 → 長度最接近查詢詞 → 是完整的詞（不是從詞中間切出來的）→ 出現在最多網站
+        return sites.entrySet().stream()
+                .filter(e -> e.getValue().size() >= 2)
+                .min(Comparator.<Map.Entry<String, Set<String>>>comparingInt(e -> distance.get(e.getKey()))
+                        .thenComparingInt(e -> Math.abs(e.getKey().length() - len))
+                        .thenComparing(e -> !wholeWord.contains(e.getKey()))
+                        .thenComparing(e -> -e.getValue().size()))
+                .map(Map.Entry::getKey).orElse(null);
+    }
+
+    /** text 的第 pos 個字是不是詞的邊界：超出範圍、不是文字，或和 edge 是不同的文字系統（「画」和「ち」） */
+    private static boolean isBoundary(String text, int pos, char edge) {
+        if (pos < 0 || pos >= text.length()) return true;
+        char c = text.charAt(pos);
+        if (!Character.isLetterOrDigit(c)) return true;
+        return Character.UnicodeScript.of(c) != Character.UnicodeScript.of(edge);
+    }
+
+    /** 片假名轉平假名（ジイカワ → じいかわ），長度不變 */
+    static String foldKana(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (char c : s.toCharArray()) sb.append(c >= 'ァ' && c <= 'ヶ' ? (char) (c - 0x60) : c);
+        return sb.toString();
+    }
+
+    /** 編輯距離：把 a 改成 b 最少要增、刪、換幾個字 */
+    static int editDistance(String a, String b) {
+        int[] prev = new int[b.length() + 1], cur = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) prev[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            cur[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            int[] tmp = prev; prev = cur; cur = tmp;
+        }
+        return prev[b.length()];
+    }
+
     /** 紀錄片的寫法 */
-    private static final String[] DOCUMENTARY_WORDS = {"紀錄片", "纪录片", "記錄片", "documentary", "紀實"};
+    private static final String[] DOCUMENTARY_WORDS = {"紀錄片", "纪录片", "記錄片", "documentary", "紀實",
+            "documental", "สารคดี", "다큐멘터리", "다큐", "ドキュメンタリー"};
 
     /**
      * 這個網站是不是「在講查詢的東西的紀錄片」，三個條件都要符合：
@@ -452,6 +567,11 @@ public class SearchKeywordCommand extends AbstractCommand {
      * 2. 標題或摘要有完整的查詢詞（例如「杯子」；只有「紅酒杯」不算）
      * 3. 不是商品頁（擋掉「權志龍紀錄片 限定款 電影主題雙層杯」這種商品）
      */
+    static boolean mentionsDocumentary(String text) {
+        String low = text.toLowerCase(Locale.ROOT);
+        return Arrays.stream(DOCUMENTARY_WORDS).anyMatch(low::contains);
+    }
+
     static boolean isDocumentaryAbout(Tree tree, List<String> queryWords) {
         if (queryWords.isEmpty()) return false;
         Node root = tree.getRoot();
@@ -462,19 +582,65 @@ public class SearchKeywordCommand extends AbstractCommand {
         return about && documentary && !isProductPage(root);
     }
 
-    /** 把相關紀錄片（最多 max 個）移到最前面，其餘維持原本的分數排序 */
-    static List<Tree> pinDocumentaries(List<Tree> ranked, List<String> queryWords, int max) {
-        List<Tree> docs = new ArrayList<>(), rest = new ArrayList<>();
-        for (Tree t : ranked) {
-            if (docs.size() < max && isDocumentaryAbout(t, queryWords)) {
-                t.setDocumentary(true);
-                docs.add(t);
-            } else {
-                rest.add(t);
+    /** 影音網站：YouTube、Bilibili、抖音、Vimeo…（Reels、TikTok 影片由 UrlFilter.isShortVideoUrl 判斷） */
+    private static final String[] VIDEO_SITES = {
+            "youtube.com", "youtu.be", "bilibili.com", "b23.tv", "douyin.com", "vimeo.com", "dailymotion.com"
+    };
+
+    /** 判斷一個網站屬於哪一類 */
+    static ResultType classify(Tree tree, List<String> queryWords) {
+        Node root = tree.getRoot();
+        boolean documentary = Ranker.adjustedScore(tree) >= MIN_DOCUMENTARY_SCORE && isDocumentaryAbout(tree, queryWords);
+        // 標題/摘要就寫著紀錄片的先判斷：放在 YouTube 上的紀錄片仍算紀錄片
+        if (documentary && mentionsDocumentary(root.getTitle() + " " + root.getSnippet())) return ResultType.DOCUMENTARY;
+        if (isVideoUrl(root.getUrl())) return ResultType.VIDEO;
+        if (isProductPage(root)) return ResultType.MERCH;
+        // 只在正文提到紀錄片的，先看是不是電影頁（「十大狗狗電影」清單裡剛好有一部紀錄片，仍是電影頁）
+        if (isMoviePage(root)) return ResultType.MOVIE;
+        if (documentary) return ResultType.DOCUMENTARY;
+        return ResultType.OTHER;
+    }
+
+    /** 依類別排列（電影 > 紀錄片 > 電影周邊 > 影片 > 其他相關），同類維持原本的分數排序 */
+    static List<Tree> orderByType(List<Tree> ranked, List<String> queryWords) {
+        for (Tree t : ranked) t.setType(classify(t, queryWords));
+        List<Tree> out = new ArrayList<>(ranked);
+        out.sort(Comparator.comparing(Tree::getType));   // List.sort 是穩定排序，同類保持分數順序
+        return out;
+    }
+
+    static boolean isVideoUrl(String url) {
+        if (UrlFilter.isShortVideoUrl(url)) return true;
+        String host = Node.hostOf(url);
+        for (String s : VIDEO_SITES) {
+            if (host.equals(s) || host.endsWith("." + s)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 是不是在講電影的網頁：
+     * - 電影資料網站（維基百科、開眼…）有提到核心電影詞就算
+     * - 新聞網站要標題有《片名》才算（「看電影吸不到飲料」這種生活新聞不算）
+     * - 其他網站：電影詞（查詢詞、延伸詞、拆字、周邊詞不算）出現 5 次以上，且分布在 2 種以上類別
+     */
+    static boolean isMoviePage(Node root) {
+        if (Ranker.isMovieSite(root.getUrl())) {
+            return root.getKeywords().stream().anyMatch(k -> k.getCategory() == KeywordCategory.CORE);
+        }
+        if (Ranker.isNewsSite(root.getUrl()) && !root.getTitle().contains("《")) return false;
+        int hits = 0;
+        Set<KeywordCategory> categories = EnumSet.noneOf(KeywordCategory.class);
+        for (Keyword k : root.getKeywords()) {
+            switch (k.getCategory()) {
+                case QUERY, EXTENDED, SPLIT, MERCH -> { }
+                default -> {
+                    hits += k.getCount();
+                    categories.add(k.getCategory());
+                }
             }
         }
-        docs.addAll(rest);
-        return docs;
+        return hits >= MIN_MOVIE_KEYWORD_HITS && categories.size() >= MIN_MOVIE_CATEGORIES;
     }
 
     /** 已下載過的網址（正規化後），「https://a.com/x」和「https://a.com/x/」才會被當成同一頁 */
@@ -494,7 +660,12 @@ public class SearchKeywordCommand extends AbstractCommand {
     /** 購物頁面常見的字；一頁出現其中 3 個以上就當成購物頁面 */
     private static final String[] SHOPPING_WORDS = {
             "購物車", "售價", "特價", "優惠價", "網路價", "免運", "運費", "現貨", "下單", "結帳",
-            "商品", "規格", "庫存", "NT$", "加購", "宅配", "超商取貨"
+            "商品", "規格", "庫存", "NT$", "加購", "宅配", "超商取貨",
+            "add to cart", "checkout", "shipping", "in stock", "price",            // 英文
+            "carrito", "envío", "precio", "comprar",                              // 西班牙文
+            "ตะกร้า", "จัดส่ง", "ราคา", "สั่งซื้อ",                                // 泰文
+            "장바구니", "배송", "가격", "구매",                                     // 韓文
+            "カート", "送料", "価格", "購入", "在庫"                                // 日文
     };
     private static final int SHOPPING_WORDS_PER_PAGE = 3;
 
@@ -504,40 +675,38 @@ public class SearchKeywordCommand extends AbstractCommand {
      */
     private static final String[] PRODUCT_TITLE_WORDS = {
             "比價", "價格", "售價", "特價", "免運", "現貨", "限定", "正版", "周邊", "週邊", "特典", "開箱",
-            "官方授權", "購買", "團購", "預購"
+            "官方授權", "購買", "團購", "預購",
+            "price", "buy", "for sale", "on sale", "free shipping", "merch",        // 英文
+            "precio", "comprar", "envío gratis", "oferta",                          // 西班牙文
+            "ราคา", "ลดราคา", "ส่งฟรี", "สั่งซื้อ",                                 // 泰文
+            "가격", "할인", "무료배송", "최저가", "굿즈",                            // 韓文
+            "価格", "送料無料", "通販", "グッズ"                                     // 日文
     };
 
-    /** 這個網頁是不是商品頁：正文有 3 個以上購物詞，或標題/摘要有明顯的商品詞 */
+    /**
+     * 標題常見的商品寫法：尺寸（31.5 x 11.8、60x34cm）、容量／長度單位（887ml、30oz、80公分）、印刷／防水等規格。
+     * 不收 mm，避免「70mm IMAX 場次」這種電影放映格式被當成商品。
+     */
+    private static final Pattern PRODUCT_TITLE_PATTERN = Pattern.compile(
+            "(?i)\\d+(\\.\\d+)?\\s*[x×*]\\s*\\d+|\\d+(\\.\\d+)?\\s*(cm|公分|ml|oz|吋)(?![a-z])|印刷|防水|加厚|超大號");
+
+    /** 這個網頁是不是商品頁：正文有 3 個以上購物詞，或標題/摘要有明顯的商品詞或規格寫法 */
     static boolean isProductPage(Node root) {
-        String head = root.getTitle() + " " + root.getSnippet();
+        String head = (root.getTitle() + " " + root.getSnippet()).toLowerCase(Locale.ROOT);
         if (Arrays.stream(PRODUCT_TITLE_WORDS).anyMatch(head::contains)) return true;
+        if (PRODUCT_TITLE_PATTERN.matcher(root.getTitle()).find()) return true;
         return looksLikeShoppingPage(head + " " + root.getBody());
     }
 
     /** 這段文字看起來是不是購物頁面 */
     static boolean looksLikeShoppingPage(String text) {
         if (text == null) return false;
+        text = text.toLowerCase(Locale.ROOT);
         int hits = 0;
         for (String w : SHOPPING_WORDS) {
-            if (text.contains(w) && ++hits >= SHOPPING_WORDS_PER_PAGE) return true;
+            if (text.contains(w.toLowerCase(Locale.ROOT)) && ++hits >= SHOPPING_WORDS_PER_PAGE) return true;
         }
         return false;
-    }
-
-    /**
-     * 是否切換到周邊模式：使用者有輸入不在字典裡的查詢詞（例如「桌墊」），
-     * 而且初次結果前 5 名有一半以上是購物頁面，代表使用者在找的是「商品」而不是電影題材。
-     * 查「狗」時結果是電影介紹，不會切換；查「桌墊」時結果是商品，就改找電影周邊。
-     */
-    static boolean isMerchMode(List<Tree> rankedTrees, List<Keyword> keywords) {
-        boolean hasQueryTerm = keywords.stream().anyMatch(k -> k.getCategory() == KeywordCategory.QUERY);
-        if (!hasQueryTerm || rankedTrees.isEmpty()) return false;
-        int n = Math.min(5, rankedTrees.size());
-        int shopping = 0;
-        for (int i = 0; i < n; i++) {
-            if (isProductPage(rankedTrees.get(i).getRoot())) shopping++;
-        }
-        return shopping * 2 > n;
     }
 
     /** 比對用的網址：正規化失敗時用原本的網址 */

@@ -12,7 +12,11 @@ public class Ranker {
     /** 電影資料網站：分數 ×2，另外 +30（就算網頁抓不到內容也能往前排） */
     private static final String[] MOVIE_SITES = {
             "atmovies.com.tw", "movie.douban.com", "imdb.com", "wikipedia.org",
-            "themoviedb.org", "letterboxd.com", "mtime.com", "1905.com", "catchplay.com"
+            "themoviedb.org", "letterboxd.com", "mtime.com", "1905.com", "catchplay.com",
+            "rottentomatoes.com", "metacritic.com",            // 英文
+            "filmaffinity.com", "sensacine.com",               // 西班牙文
+            "movie.naver.com", "cine21.com", "kmdb.or.kr",     // 韓文
+            "eiga.com", "filmarks.com", "movies.yahoo.co.jp"   // 日文
     };
     private static final double MOVIE_FACTOR = 2.0;
     private static final double MOVIE_BONUS = 30.0;
@@ -45,6 +49,12 @@ public class Ranker {
         if (matches(host, NEWS_SITES)) return score * NEWS_FACTOR;
         return score;
     }
+
+    /** 是不是電影資料網站（開眼、豆瓣、IMDb、維基百科…） */
+    public static boolean isMovieSite(String url) { return matches(hostOf(url), MOVIE_SITES); }
+
+    /** 是不是新聞／八卦網站 */
+    public static boolean isNewsSite(String url) { return matches(hostOf(url), NEWS_SITES); }
 
     /** 取出網址的網域，例如 https://star.ettoday.net/news/1 → star.ettoday.net */
     private static String hostOf(String url) {

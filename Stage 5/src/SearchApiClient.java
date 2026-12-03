@@ -82,12 +82,47 @@ public class SearchApiClient {
     }
 
     /** 動態取得候選網頁；回傳的 Node 已帶有標題、網址、摘要與原始名次 */
+    private static final int MAX_QUERY_CHARS = 200;
+
+    /**
+     * 以圖搜圖：用 SerpAPI 的 Google Lens 找「外觀相似的網頁」（標題、網址、來源網站）。
+     * 圖片要有公開網址（Google 要能下載），目前只支援 SerpAPI。
+     */
+    public List<Node> searchImage(String imageUrl) throws IOException, InterruptedException {
+        if (provider != Provider.SERPAPI) {
+            throw new IOException("以圖搜圖需要 SerpAPI 金鑰（目前來源：" + describe() + "）");
+        }
+        if (imageUrl == null || !imageUrl.matches("(?i)https?://\\S+")) {
+            throw new IllegalArgumentException("請提供 http:// 或 https:// 開頭的圖片網址");
+        }
+        String url = "https://serpapi.com/search.json?engine=google_lens&type=visual_matches&hl=zh-tw&country=tw"
+                + "&url=" + enc(imageUrl) + "&api_key=" + enc(apiKey);
+        Map<String, Object> json = Json.obj(Json.parse(get(url, Map.of())));
+        List<Node> out = new ArrayList<>();
+        for (Object o : Json.arr(json.get("visual_matches"))) {
+            Map<String, Object> it = Json.obj(o);
+            out.add(new Node(Json.str(it, "title"), Json.str(it, "link"), Json.str(it, "source")));
+        }
+        for (int i = 0; i < out.size(); i++) out.get(i).setOriginalRank(i + 1);
+        return out;
+    }
+
+    /** 用中文（台灣）的搜尋設定 */
     public List<Node> search(String query, int limit) throws IOException, InterruptedException {
+        return search(query, limit, Language.ZH);
+    }
+
+    /** 依查詢的語言設定搜尋的語言與地區（泰文查詢找泰國的 Google 結果…） */
+    public List<Node> search(String query, int limit, Language lang) throws IOException, InterruptedException {
+        // 搜尋字串太長時 API 會回 HTTP 400（Google 本來也只看前 32 個詞），保險起見最多送 200 字
+        if (query.codePointCount(0, query.length()) > MAX_QUERY_CHARS) {
+            query = query.substring(0, query.offsetByCodePoints(0, MAX_QUERY_CHARS));
+        }
         List<Node> nodes;
         switch (provider) {
-            case GOOGLE: nodes = searchGoogle(query, limit); break;
-            case BRAVE: nodes = searchBrave(query, limit); break;
-            case SERPAPI: nodes = searchSerpApi(query, limit); break;
+            case GOOGLE: nodes = searchGoogle(query, limit, lang); break;
+            case BRAVE: nodes = searchBrave(query, limit, lang); break;
+            case SERPAPI: nodes = searchSerpApi(query, limit, lang); break;
             default: nodes = readSeeds(limit);
         }
         for (int i = 0; i < nodes.size(); i++) nodes.get(i).setOriginalRank(i + 1);
@@ -95,13 +130,13 @@ public class SearchApiClient {
     }
 
     // Google 每次最多 10 筆，用 start 參數翻頁
-    private List<Node> searchGoogle(String query, int limit) throws IOException, InterruptedException {
+    private List<Node> searchGoogle(String query, int limit, Language lang) throws IOException, InterruptedException {
         List<Node> out = new ArrayList<>();
         int start = 1;
         while (out.size() < limit && start <= 91) {
             int num = Math.min(10, limit - out.size());
             String url = endpoint + "?key=" + enc(apiKey) + "&cx=" + enc(cx) + "&q=" + enc(query)
-                    + "&num=" + num + "&start=" + start + "&hl=zh-TW&gl=tw";
+                    + "&num=" + num + "&start=" + start + "&hl=" + lang.getHl() + "&gl=" + lang.getGl();
             Map<String, Object> json = Json.obj(Json.parse(get(url, Map.of())));
             List<Object> items = Json.arr(json.get("items"));
             if (items.isEmpty()) break;
@@ -114,8 +149,9 @@ public class SearchApiClient {
         return out;
     }
 
-    private List<Node> searchBrave(String query, int limit) throws IOException, InterruptedException {
-        String url = endpoint + "?q=" + enc(query) + "&count=" + Math.min(20, limit);
+    private List<Node> searchBrave(String query, int limit, Language lang) throws IOException, InterruptedException {
+        String url = endpoint + "?q=" + enc(query) + "&count=" + Math.min(20, limit)
+                + (lang == Language.ZH ? "" : "&country=" + lang.getGl());
         Map<String, Object> json = Json.obj(Json.parse(get(url, Map.of("X-Subscription-Token", apiKey))));
         List<Node> out = new ArrayList<>();
         for (Object o : Json.arr(Json.obj(json.get("web")).get("results"))) {
@@ -126,9 +162,9 @@ public class SearchApiClient {
         return out.subList(0, Math.min(limit, out.size()));
     }
 
-    private List<Node> searchSerpApi(String query, int limit) throws IOException, InterruptedException {
+    private List<Node> searchSerpApi(String query, int limit, Language lang) throws IOException, InterruptedException {
         String url = endpoint + "?engine=google&q=" + enc(query) + "&num=" + limit
-                + "&hl=zh-tw&gl=tw&api_key=" + enc(apiKey);
+                + "&hl=" + lang.getHl().toLowerCase(Locale.ROOT) + "&gl=" + lang.getGl() + "&api_key=" + enc(apiKey);
         Map<String, Object> json = Json.obj(Json.parse(get(url, Map.of())));
         List<Node> out = new ArrayList<>();
         for (Object o : Json.arr(json.get("organic_results"))) {

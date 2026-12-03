@@ -10,7 +10,7 @@ public class Tree {
     private final Set<String> visitedUrls = new HashSet<>();
     private final UrlFilter filter;
     private double score;
-    private boolean documentary;   // 周邊模式下被判定為「相關紀錄片」而排在前面
+    private ResultType type = ResultType.OTHER;   // 結果類別（電影、紀錄片、電影周邊…），決定排列順序
 
     public Tree(Node root, UrlFilter filter) {
         this.root = root;
@@ -108,7 +108,7 @@ public class Tree {
     public String getName() { return name; }
     public Node getRoot() { return root; }
     public double getScore() { return score; }
-    public boolean isDocumentary() { return documentary; }
-    public void setDocumentary(boolean documentary) { this.documentary = documentary; }
+    public ResultType getType() { return type; }
+    public void setType(ResultType type) { this.type = type; }
     public int size() { return toList().size(); }
 }
