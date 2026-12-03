@@ -72,10 +72,10 @@ public class SearchKeywordCommand extends AbstractCommand {
                     .map(k -> k.getName().toLowerCase(Locale.ROOT)).collect(Collectors.toList());
 
             for (String single : charsToSplit(keywords)) {
-                initialCategories.putIfAbsent(single, KeywordCategory.EXTENDED);
+                initialCategories.putIfAbsent(single, KeywordCategory.SPLIT);
                 // 加入 keywords 列表，讓終端機能印出命中次數
                 if (keywords.stream().noneMatch(k -> k.getName().equals(single))) {
-                    keywords.add(new Keyword(single, KeywordCategory.EXTENDED, 0));
+                    keywords.add(new Keyword(single, KeywordCategory.SPLIT, 0));
                 }
             }
 
@@ -138,7 +138,8 @@ public class SearchKeywordCommand extends AbstractCommand {
                     secondQuery = String.join("、", searched);
                 } else if (!firstPassRanked.isEmpty()) {
                     log.accept("【語意分析】開始從初步結果擷取延伸關鍵字...");
-                    List<String> extendedTerms = SemanticAnalyzer.extractExtendedKeywords(firstPassRanked, keywords, 2);
+                    List<String> extendedTerms = SemanticAnalyzer.extractExtendedKeywords(
+                            treesForAnalysis(firstPassRanked, queryWords), keywords, 2);
 
                     if (!extendedTerms.isEmpty()) {
                         log.accept("【語意分析】發現延伸關鍵字：" + String.join(", ", extendedTerms) + "，啟動擴展搜尋...");
@@ -191,7 +192,7 @@ public class SearchKeywordCommand extends AbstractCommand {
                 if (isBorderlineRelated(t, relatedTerms)) boManager.add(t);
             }
             
-            List<Tree> finalRanked = dedupeByTitle(ranker.rank(boManager.getBo()));
+            List<Tree> finalRanked = tierByQueryWord(dedupeByTitle(ranker.rank(boManager.getBo())), queryWords);
             if (merchMode) finalRanked = pinDocumentaries(finalRanked, queryWords, MAX_PINNED_DOCUMENTARIES);
             List<Tree> filtered = ranker.filter(finalRanked, options.filter);
             
@@ -365,9 +366,44 @@ public class SearchKeywordCommand extends AbstractCommand {
         return main.replaceAll("[^\\p{L}\\p{Nd}]", "").toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * 語意分析只看標題/摘要有完整查詢詞的網頁（至少 2 個時）。
+     * 否則查「吸管」時，前幾名的「吸血鬼」「吸毒人生」這種只沾到「吸」的網頁，會讓延伸詞變成「人生」。
+     */
+    static List<Tree> treesForAnalysis(List<Tree> ranked, List<String> queryWords) {
+        if (queryWords.isEmpty()) return ranked;
+        List<Tree> about = new ArrayList<>();
+        for (Tree t : ranked) {
+            String head = (t.getRoot().getTitle() + " " + t.getRoot().getSnippet()).toLowerCase(Locale.ROOT);
+            if (queryWords.stream().anyMatch(head::contains)) about.add(t);
+        }
+        return about.size() >= 2 ? about : ranked;
+    }
+
     private void addNotice(String msg) {
         notice = notice == null ? msg : notice + "；" + msg;
         log.accept(msg);
+    }
+
+    /**
+     * 分層排序：網站任一頁有完整查詢詞（例如「吸管」）的排前面，只沾到拆字（「吸血鬼」的「吸」）或完全沒有的排後面；
+     * 每層內維持分數排序。所有網站都沒有完整查詢詞時（冷門詞只能靠擦邊），維持原本順序。
+     */
+    static List<Tree> tierByQueryWord(List<Tree> ranked, List<String> queryWords) {
+        if (queryWords.isEmpty()) return ranked;
+        List<Tree> with = new ArrayList<>(), without = new ArrayList<>();
+        for (Tree t : ranked) (containsQueryWord(t, queryWords) ? with : without).add(t);
+        if (with.isEmpty()) return ranked;
+        with.addAll(without);
+        return with;
+    }
+
+    private static boolean containsQueryWord(Tree tree, List<String> queryWords) {
+        for (Node n : tree.toList()) {
+            String text = (n.getTitle() + " " + n.getSnippet() + " " + n.getBody()).toLowerCase(Locale.ROOT);
+            if (queryWords.stream().anyMatch(text::contains)) return true;
+        }
+        return false;
     }
 
     /** 紀錄片的寫法 */

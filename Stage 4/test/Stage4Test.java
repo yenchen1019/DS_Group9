@@ -145,12 +145,14 @@ public class Stage4Test {
         Map<String, KeywordCategory> cats = new LinkedHashMap<>();
         cats.put("狗", KeywordCategory.QUERY);
         cats.put("寵物", KeywordCategory.EXTENDED);
+        cats.put("吸", KeywordCategory.SPLIT);
         cats.put("電影", KeywordCategory.CORE);
         TermMatcher tm = new TermMatcher(cats.keySet());
         String movies = "電影".repeat(15);
         check("評分：命中查詢詞，電影詞最多算 10 次", pageScore(tm, cats, "狗" + movies), 5 + 10 * 10.0);
         check("評分：只命中延伸詞，電影分 ×0.6", pageScore(tm, cats, "寵物" + movies), 2 + 10 * 10 * 0.6);
         check("評分：都沒命中，電影分 ×0.3", pageScore(tm, cats, movies), 10 * 10 * 0.3);
+        check("評分：只命中拆字，電影分 ×0.3", pageScore(tm, cats, "吸" + movies), 2 + 10 * 10 * 0.3);
         check("評分：查詢詞不設上限", pageScore(tm, cats, "狗".repeat(20)), 20 * 5.0);
 
         // 語意分析：殘字、單字關鍵字、《片名》
@@ -162,7 +164,7 @@ public class Stage4Test {
                 {"https://c.example/3", "桌遊改編寵物電影", "桌遊冒險喜劇動畫"}};
         for (String[] f : fake) trees.add(new Tree(new Node(f[1], f[0], f[2]), uf));
         List<Keyword> kws = qp.parse("有狗的動畫電影");
-        kws.add(new Keyword("桌", KeywordCategory.EXTENDED, 0));
+        kws.add(new Keyword("桌", KeywordCategory.SPLIT, 0));
         List<String> ext = SemanticAnalyzer.extractExtendedKeywords(trees, kws, 10);
         check("語意分析：不出現殘字「了與你」", ext.contains("了與你"), false);
         check("語意分析：被長詞包含的「冒險喜」淘汰", ext.contains("冒險喜"), false);
@@ -194,6 +196,18 @@ public class Stage4Test {
         List<Tree> pinned = SearchKeywordCommand.pinDocumentaries(List.of(merchCup, merchDoc, docWine, docCup), cup, 3);
         check("紀錄片排到最前面", pinned.get(0), docCup);
         check("其餘維持原本順序", pinned.subList(1, 4), List.of(merchCup, merchDoc, docWine));
+
+        // 語意分析只看標題/摘要有完整查詢詞的網頁
+        Tree straw1 = new Tree(new Node("救命吸管", "https://s.example/1", "露營必備"), uf);
+        Tree straw2 = new Tree(new Node("動畫短片 液", "https://s.example/2", "用臍帶做成巨大的吸管"), uf);
+        Tree vampire = new Tree(new Node("吸吸吸吸吸血鬼", "https://s.example/3", "吸血鬼電影"), uf);
+        check("語意分析只看有完整查詢詞的網頁",
+                SearchKeywordCommand.treesForAnalysis(List.of(vampire, straw1, straw2), List.of("吸管")), List.of(straw1, straw2));
+
+        check("分層排序：有完整查詢詞的排前面",
+                SearchKeywordCommand.tierByQueryWord(List.of(vampire, straw1, straw2), List.of("吸管")), List.of(straw1, straw2, vampire));
+        check("分層排序：都沒有完整查詢詞時不變",
+                SearchKeywordCommand.tierByQueryWord(List.of(vampire, straw1), List.of("桌墊")), List.of(vampire, straw1));
 
         // 標題去重用的比對字串
         check("標題去重：去掉結尾網站名",

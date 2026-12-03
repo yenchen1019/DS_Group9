@@ -25,9 +25,9 @@ public class Node {
 
     /** 每個電影詞（非查詢詞）在單頁最多計算的次數 */
     public static final int KEYWORD_CAP = 10;
-    /** 只命中擦邊/延伸詞、沒命中查詢詞時，電影分的係數 */
+    /** 只命中延伸詞、沒命中查詢詞時，電影分的係數 */
     public static final double BORDERLINE_FACTOR = 0.6;
-    /** 查詢詞、擦邊詞都沒命中時，電影分的係數 */
+    /** 查詢詞、延伸詞都沒命中（只有拆字或什麼都沒有）時，電影分的係數 */
     public static final double NO_TOPIC_FACTOR = 0.3;
 
     public Node(String title, String url, String snippet) {
@@ -94,11 +94,12 @@ public class Node {
 
     /**
      * 計算單頁分數：
-     *   主題分 = Σ 查詢詞(QUERY) 次數 × 權重 + Σ 延伸詞(EXTENDED) min(次數, 上限) × 權重
+     *   主題分 = Σ 查詢詞(QUERY) 次數 × 權重 + Σ 延伸詞(EXTENDED)/拆字(SPLIT) min(次數, 上限) × 權重
      *   電影分 = Σ 其他電影詞 min(次數, 上限) × 權重
      *   單頁分數 = 主題分 + 電影分 × 相關係數
      * - 每個電影詞最多算 KEYWORD_CAP 次：避免很長的網頁（演員維基百科「電影」×185）只靠字數衝到第一。
-     * - 相關係數：使用者有輸入查詢詞時，頁面有命中查詢詞 ×1、只有擦邊/延伸詞 ×0.6、都沒有 ×0.3，
+     * - 相關係數：使用者有輸入查詢詞時，頁面有命中查詢詞 ×1、只有延伸詞 ×0.6、只有拆字或都沒有 ×0.3。
+     *   拆字（「吸管」→ 吸）只是擦邊，「吸血鬼」不該因為有「吸」就和講吸管的網頁一樣高分；
      *   讓「跟查詢主題有關」比「電影詞很多」更重要。查詢全是字典詞（例如「動畫電影」）時一律 ×1。
      */
     public double calculateSum() {
@@ -109,6 +110,7 @@ public class Node {
             switch (k.getCategory()) {
                 case QUERY -> { topic += k.getScore(); hitQuery |= k.getCount() > 0; }
                 case EXTENDED -> { topic += capped * k.getWeight(); hitExtended |= k.getCount() > 0; }
+                case SPLIT -> topic += capped * k.getWeight();
                 default -> movie += capped * k.getWeight();
             }
         }
