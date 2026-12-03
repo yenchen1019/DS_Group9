@@ -9,7 +9,6 @@ public class Facade {
 
     /** 每種語言一份字典與查詢處理器（用到才建立） */
     private final Map<Language, QueryProcessor> processors = new EnumMap<>(Language.class);
-    private final BoManager boManager = new BoManager();
     private final Ranker ranker = new Ranker();
     private SearchApiClient api;
 
@@ -21,6 +20,8 @@ public class Facade {
     }
 
     public void setSearchApiClient(SearchApiClient api) { this.api = api; }
+
+    public SearchApiClient getSearchApiClient() { return api; }
 
     /** 中文的查詢處理器 */
     public QueryProcessor getQueryProcessor() { return getQueryProcessor(Language.ZH); }
@@ -42,8 +43,9 @@ public class Facade {
         switch (signal.charAt(0)) {
             case 'S': {
                 QueryProcessor qp = getQueryProcessor(Language.detect(rawQuery));
+                // 每次搜尋用自己的 BoManager：網頁版同時有多人搜尋時，結果才不會互相干擾
                 SearchKeywordCommand cmd = new SearchKeywordCommand(rawQuery, keywords, options, qp.getDictionary(),
-                        qp, api, boManager, ranker, log);
+                        qp, api, new BoManager(), ranker, log);
                 cmd.execute();
                 if (cmd.getError() != null) throw cmd.getError();
                 return cmd.getResult();

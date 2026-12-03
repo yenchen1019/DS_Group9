@@ -7,7 +7,7 @@ import java.util.regex.*;
  * 依字典的語言處理：中文去掉「的、和」等連接詞，日文去掉「の、が」等助詞，英文／西班牙文去掉 the、el 等停用詞。
  */
 public class QueryProcessor {
-    private static final Pattern QUOTED = Pattern.compile("\"([^\"]+)\"|“([^”]+)”|「([^」]+)」|『([^』]+)』");
+    private static final Pattern QUOTED = Pattern.compile("\"([^\"]+)\"|“([^”]+)”|「([^」]+)」|『([^』]+)』|《([^》]+)》");
     private static final Pattern SEPARATORS = Pattern.compile("[\\s,，、。.;；:：!！?？/|()（）\\[\\]【】]+");
 
     /** 出現在片段中間就切開的連接詞 */
@@ -81,13 +81,13 @@ public class QueryProcessor {
 
     /**
      * 常見中文姓氏（單姓），用來分辨「郁方」這類人名和「桌墊」這類一般名詞。
-     * 刻意不收「龍、馬、金、白、熊、石、花…」這種也常當名詞開頭的字（龍貓、金魚、白雪公主），
+     * 刻意不收「龍、馬、金、白、熊、石、花、柴…」這種也常當名詞開頭的字（龍貓、金魚、白雪公主、柴犬），
      * 寧可把人名當一般詞搜「X 電影」，也不要把一般詞誤當人名去搜「電影作品 主演」。
      */
     private static final String SURNAMES =
             "王李張劉陳楊黃趙吳周徐孫朱胡郭何林羅鄭梁謝宋唐許韓馮鄧曹彭曾蕭董袁潘蔣蔡余杜葉程蘇魏呂丁任沈"
             + "姚盧姜崔鍾譚陸汪范廖賈韋鄒孟秦邱尹薛閆段侯陶黎賀顧郝龔邵嚴覃戴莫"
-            + "郁柯翁洪游詹賴莊巫鄔施倪辜涂阮卓歐凌殷柴尤裴舒岳";
+            + "郁柯翁洪游詹賴莊巫鄔施倪辜涂阮卓歐凌殷尤裴舒岳";
     /** 常見韓國姓氏（3 個字的韓文查詢以這些開頭才當人名；不收「강」「이」「조」，避免 강아지、이야기 被當人名） */
     private static final String KOREAN_SURNAMES = "김박최윤장임한황송권";
 

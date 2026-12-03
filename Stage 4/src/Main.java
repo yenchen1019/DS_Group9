@@ -20,6 +20,7 @@ public class Main {
 
         SearchOptions options = new SearchOptions();
         String configPath = "config.properties";
+        String filePath = null, imageUrl = null;
         StringBuilder query = new StringBuilder();
         try {
             for (int i = 0; i < args.length; i++) {
@@ -34,6 +35,8 @@ public class Main {
                     case "--tree": showTree = true; break;
                     case "--quiet": verbose = false; break;
                     case "--no-expand": options.expand = false; break;
+                    case "--file": filePath = textArg(args, ++i, "--file"); break;
+                    case "--image": imageUrl = textArg(args, ++i, "--image"); break;
                     case "-h": case "--help": printHelp(); return;
                     default:
                         if (args[i].startsWith("--")) throw new IllegalArgumentException("沒有這個選項：" + args[i]);
@@ -49,6 +52,17 @@ public class Main {
         AppConfig cfg = new AppConfig(Paths.get(configPath));
         Facade.getInstance().setSearchApiClient(SearchApiClient.fromConfig(cfg));
 
+        if (filePath != null) {
+            java.nio.file.Path p = Paths.get(filePath);
+            byte[] data = java.nio.file.Files.readAllBytes(p);
+            run(log -> ViewControl.getInstance().onSearchFile(p.getFileName().toString(), data, options, log));
+            System.exit(0);
+        }
+        if (imageUrl != null) {
+            String url = imageUrl;
+            run(log -> ViewControl.getInstance().onSearchImage(url, options, log));
+            System.exit(0);
+        }
         if (query.length() > 0) {
             runOnce(query.toString(), options);
             System.exit(0);
@@ -66,10 +80,17 @@ public class Main {
     }
 
     private static void runOnce(String input, SearchOptions options) {
+        run(log -> ViewControl.getInstance().onSearch(input, options, log));
+    }
+
+    /** 一種搜尋方式（關鍵字、檔案、圖片）：給它處理過程的輸出，回傳搜尋結果 */
+    private interface Search {
+        SearchResult run(java.util.function.Consumer<String> log) throws Exception;
+    }
+
+    private static void run(Search search) {
         try {
-            SearchResult r = ViewControl.getInstance().onSearch(input, options,
-                    msg -> { if (verbose) System.out.println("  · " + msg); });
-            print(r);
+            print(search.run(msg -> { if (verbose) System.out.println("  · " + msg); }));
         } catch (Exception e) {
             System.out.println("搜尋失敗：" + e.getMessage());
         }
@@ -156,6 +177,8 @@ public class Main {
                 + "  --timeout N    單一網頁下載逾時秒數（預設 8）\n"
                 + "  --config 路徑  設定檔（預設 config.properties）\n"
                 + "  --quiet        不顯示處理過程\n"
-                + "  --no-expand    不做語意分析與第二次搜尋（每次查詢只用 1 次搜尋 API 額度）");
+                + "  --no-expand    不做語意分析與第二次搜尋（每次查詢只用 1 次搜尋 API 額度）\n"
+                + "  --file 路徑    丟檔案搜尋：用檔案內容的重點詞搜尋（txt、md、csv、html、docx）\n"
+                + "  --image 網址   以圖搜圖：用 Google Lens 辨識圖片網址，再搜尋（需要 SerpAPI 金鑰）");
     }
 }

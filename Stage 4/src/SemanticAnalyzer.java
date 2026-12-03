@@ -172,6 +172,64 @@ public class SemanticAnalyzer {
      * 去掉被更長候選詞完全包含、且出現次數沒有比較多的片段。
      * 例如「冒險喜」出現次數和「冒險喜劇」一樣，代表它只是「冒險喜劇」的一部分，留長的就好。
      */
+    /**
+     * 從一段長文字（貼上的文章、上傳的檔案、以圖搜圖找到的網頁標題）找出最能代表它的幾個詞，拿來當搜尋關鍵字。
+     * 《片名》優先（×3），其餘依出現次數；排除虛詞、字典裡的一般電影詞（電影、導演…）與切壞的片段。
+     * 例：一篇《為了與你相遇》的影評 →「為了與你相遇」「貝利」。
+     */
+    public static List<String> keyTerms(String text, Language lang, Collection<String> exclude, int limit) {
+        if (text == null || text.isBlank()) return List.of();
+        Set<String> excluded = new HashSet<>();
+        for (String e : exclude) excluded.add(e.toLowerCase(Locale.ROOT));
+        Set<String> alwaysSearched = alwaysSearched(lang);
+        Map<String, Integer> tf = new HashMap<>();
+        Map<String, Set<String>> unused = new HashMap<>();
+        Map<String, Integer> titleCount = new HashMap<>();
+
+        Matcher m = BOOK_TITLE.matcher(text);
+        while (m.find()) titleCount.merge(m.group(1).trim().toLowerCase(Locale.ROOT), 1, Integer::sum);
+
+        String low = text.toLowerCase(Locale.ROOT);
+        String[] parts = low.replaceAll("[^\\p{L}\\p{Nd}]", " ").split("\\s+");
+        if (lang.usesSpaces()) {
+            addWordCandidates(parts, lang, alwaysSearched, Set.of(), "doc", tf, unused);
+        } else if (lang == Language.JA) {
+            addJapaneseCandidates(text, alwaysSearched, Set.of(), "doc", tf, unused);
+        } else {
+            int maxLen = lang == Language.TH ? 6 : 4;
+            for (String part : parts) {
+                if (part.length() < 2 || part.matches("[a-z0-9]+")) continue;
+                for (int len = 2; len <= Math.min(part.length(), maxLen); len++) {
+                    for (int j = 0; j <= part.length() - len; j++) {
+                        String term = part.substring(j, j + len);
+                        if (!STOPWORDS.contains(term) && !hasFillerEdge(term) && !badEdge(term, lang)
+                                && !term.matches(".*[a-z0-9].*") && !containsAny(term, alwaysSearched)
+                                && !cutsThrough(part, j, len, alwaysSearched)) {
+                            tf.merge(term, 1, Integer::sum);
+                        }
+                    }
+                }
+            }
+        }
+        for (Map.Entry<String, Integer> t : titleCount.entrySet()) tf.merge(t.getKey(), t.getValue(), Integer::sum);
+
+        // 長文字裡只出現一次的詞多半是雜訊；短文字（圖片標題）就不限制
+        int minCount = text.length() > 200 ? 2 : 1;
+        Map<String, Double> scores = new HashMap<>();
+        for (Map.Entry<String, Integer> e : tf.entrySet()) {
+            String term = e.getKey();
+            if (excluded.contains(term) || STOPWORDS.contains(term) || isNumeric(term)) continue;
+            boolean title = titleCount.containsKey(term);
+            if (!title && e.getValue() < minCount) continue;
+            double score = e.getValue() * (term.length() >= 3 ? 1.2 : 1.0) * (title ? 3 : 1);
+            scores.put(term, score);
+        }
+        removeSubsumed(scores, tf);
+        return scores.entrySet().stream()
+                .sorted((a, b) -> Double.compare(b.getValue(), a.getValue()))
+                .map(Map.Entry::getKey).limit(limit).collect(Collectors.toList());
+    }
+
     private static void removeSubsumed(Map<String, Double> termScores, Map<String, Integer> termFrequency) {
         List<String> terms = new ArrayList<>(termScores.keySet());
         terms.sort((a, b) -> b.length() - a.length());

@@ -12,4 +12,11 @@ public record SearchResult(
         int candidateCount,
         List<Tree> ranked,
         long elapsedMillis) {
+
+    /** 在提醒訊息前面加上一句（例如「輸入太長，改用文中的重點詞」「圖片辨識為：柴犬」） */
+    public SearchResult withNotice(String extra) {
+        String merged = notice == null || notice.isBlank() ? extra : extra + "；" + notice;
+        return new SearchResult(rawQuery, language, searchQuery, secondQuery, merged, keywords, source,
+                candidateCount, ranked, elapsedMillis);
+    }
 }

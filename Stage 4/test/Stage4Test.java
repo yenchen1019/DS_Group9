@@ -17,6 +17,7 @@ public class Stage4Test {
         testTermMatcher();
         testStage4();
         testLanguages();
+        testTextFileImage();
         testPipeline();
         System.out.println(failures == 0 ? "\n全部測試通過" : "\n失敗 " + failures + " 項");
         System.exit(failures == 0 ? 0 : 1);
@@ -136,6 +137,14 @@ public class Stage4Test {
             ViewControl.getInstance().onSearch("郁方", top1, logs::add);
             check("人名：沒有電影時找紀錄片", logs.stream().anyMatch(m -> m.contains("【紀錄片搜尋】")), true);
             check("人名：不找電影周邊", logs.stream().anyMatch(m -> m.contains("【周邊搜尋】")), false);
+
+            // 長文字、檔案：改用重點詞搜尋，並在結果提醒
+            Files.writeString(seeds, base + "/movie | 忠犬小八 | 狗 電影\n");
+            String longText = "我昨天看了忠犬小八這部電影，忠犬小八真的很感人。忠犬小八每天都在車站等主人，大家一定要看忠犬小八。";
+            SearchResult longR = ViewControl.getInstance().onSearch(longText, new SearchOptions(), null);
+            check("長文字：改用重點詞搜尋", longR.notice() != null && longR.notice().contains("改用文中的重點詞搜尋：「忠犬小八」"), true);
+            SearchResult fileR = ViewControl.getInstance().onSearchFile("review.txt", longText.getBytes(StandardCharsets.UTF_8), new SearchOptions(), null);
+            check("檔案：用檔案內容的重點詞搜尋", fileR.notice() != null && fileR.notice().startsWith("檔案「review.txt」"), true);
 
             // 往下找的搜尋失敗：在送出紀錄片搜尋前刪掉 seeds 檔，之後的搜尋都會失敗，應保留第一次的結果
             Files.writeString(seeds, base + "/shop1 | 加大桌墊 | 桌墊\n" + base + "/shop2 | 滑鼠桌墊 | 桌墊\n");
@@ -289,6 +298,43 @@ public class Stage4Test {
         check("標題去重：去掉結尾網站名",
                 SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm) - 全電商"),
                 SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm)"));
+    }
+
+    /** 長文字、檔案、圖片：找重點詞 */
+    static void testTextFileImage() throws Exception {
+        QueryProcessor qp = new QueryProcessor(new KeywordDictionary());
+        check("《》當成一個完整的詞", names(qp.parse("《為了與你相遇》 狗")), List.of("為了與你相遇", "狗"));
+        check("短查詢不是長文字", ViewControl.isLongInput("有狗的動畫電影"), false);
+        check("有句號的一段話是長文字", ViewControl.isLongInput("最近看了一部關於狗的電影，主角是一隻會轉世的狗。"), true);
+
+        String review = "最近終於看了《為了與你相遇》，這部電影講的是一隻狗貝利的故事。貝利第一次出生時是一隻流浪狗，"
+                + "後來被小男孩伊森收養。貝利死去之後又轉世成警犬，每一次轉世都讓牠更了解人類。很多觀眾說看到貝利再次找到伊森的時候哭得很慘。"
+                + "如果你喜歡狗，一定要看《為了與你相遇》，貝利的旅程還在繼續。";
+        List<String> terms = SemanticAnalyzer.keyTerms(review, Language.ZH, new KeywordDictionary().entries().keySet(), 2);
+        check("長文字重點詞：片名優先", terms.get(0), "為了與你相遇");
+        check("長文字重點詞：主角", terms.contains("貝利"), true);
+
+        check("檔案：UTF-8 文字檔", FileText.extract("a.txt", "貝利的故事".getBytes(StandardCharsets.UTF_8)), "貝利的故事");
+        check("檔案：Big5 文字檔", FileText.extract("a.txt", "貝利的故事".getBytes("MS950")), "貝利的故事");
+        check("檔案：HTML 去掉標籤", FileText.extract("a.html", "<html><body><p>貝利</p></body></html>".getBytes(StandardCharsets.UTF_8)).trim(), "貝利");
+        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(bos)) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("word/document.xml"));
+            zip.write("<w:document><w:body><w:p><w:r><w:t>為了與你相遇</w:t></w:r></w:p><w:p><w:r><w:t>貝利 &amp; 伊森</w:t></w:r></w:p></w:body></w:document>"
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        check("檔案：Word（.docx）", FileText.extract("a.docx", bos.toByteArray()), "為了與你相遇\n貝利 & 伊森");
+        boolean pdfRejected;
+        try { FileText.extract("a.pdf", new byte[]{1}); pdfRejected = false; } catch (IllegalArgumentException e) { pdfRejected = true; }
+        check("檔案：PDF 提示不支援", pdfRejected, true);
+
+        List<Node> lens = List.of(new Node("柴犬- 維基百科，自由的百科全書", "https://zh.wikipedia.org/wiki/x", "Wikipedia"),
+                new Node("Shiba Inu: Breed Care Guide | PetWorks", "https://petworks.example/x", "PetWorks"),
+                new Node("柴犬是凜然個性的犬種！通過視頻學習", "https://cooljapan.example/x", "cool japan videos"),
+                new Node("Programa 571 Raza Shiba Inu. - YouTube", "https://www.youtube.com/x", "YouTube"));
+        check("以圖搜圖：從相似網頁標題找出「柴犬」", ViewControl.imageKeyTerms(lens).contains("柴犬"), true);
+        check("重點詞加「」後整個保留", names(qp.parse(ViewControl.quoteTerms(List.of("為了與你相遇", "貝利")))), List.of("為了與你相遇", "貝利"));
+        check("非人名：柴犬", qp.buildSearchQuery("柴犬", qp.parse("柴犬")), "柴犬 電影");
     }
 
     /** 多語言：用 Unicode 文字系統判斷語言、各語言的字典與搜尋字串、語意分析 */
