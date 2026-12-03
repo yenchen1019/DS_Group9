@@ -1,16 +1,17 @@
 /**
  * 關鍵字類別與權重（對應期中報告 2.1）。
  * QUERY：使用者輸入、但不在字典中的詞（例如「狗」）。
+ * EXTENDED：語意分析找出的延伸詞。SPLIT：查詢詞拆出的單字（例如「桌墊」→ 桌、墊）。
+ * FRANCHISE / MERCH：電影作品與角色、電影周邊詞，讓「鋼鐵人桌墊」這種沒寫「電影」兩字的周邊商品也能加分。
  */
-public enum KeywordCategory { 
-
-
-    // 在 enum 中新增 EXTENDED 類別
-    EXTENDED("延伸詞", 2), // 分數可自訂
-    // ... 原本的其他類別
-
-
+public enum KeywordCategory {
+    /** Stage 4：語意分析找出的延伸關鍵字 */
+    EXTENDED("延伸詞", 2),
+    /** Stage 4：查詢詞拆出的單字（擦邊計分）；只命中拆字的網頁，電影分和完全沒命中一樣打折 */
+    SPLIT("拆字", 2),
     CORE("核心詞", 10),
+    FRANCHISE("電影作品與角色", 4),
+    MERCH("電影周邊", 3),
     GENRE("類型", 5),
     QUERY("查詢詞", 5),
     TECH("電影技術", 4),

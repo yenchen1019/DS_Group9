@@ -17,7 +17,8 @@ public class ViewControl {
 
     public SearchResult onSearch(String input, SearchOptions options, Consumer<String> log) throws Exception {
         Facade facade = Facade.getInstance();
-        List<Keyword> keywords = facade.getQueryProcessor().parse(input);
+        // 用 Unicode 文字系統判斷查詢的語言，再用那個語言的字典拆字
+        List<Keyword> keywords = facade.getQueryProcessor(Language.detect(input)).parse(input);
         if (keywords.isEmpty()) throw new IllegalArgumentException("請輸入關鍵字");
         return facade.distribute("S", input, keywords, options, log);
     }

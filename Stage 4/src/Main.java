@@ -4,7 +4,7 @@ import java.nio.file.Paths;
 import java.util.*;
 
 /**
- * Stage 3 命令列程式。
+ * Stage 4 命令列程式。
  *   java -cp out Main 狗
  *   java -cp out Main --limit 20 --children 5 --depth 1 --top 10 --tree "有狗的動畫電影"
  * 不帶關鍵字就進入互動模式。
@@ -21,22 +21,29 @@ public class Main {
         SearchOptions options = new SearchOptions();
         String configPath = "config.properties";
         StringBuilder query = new StringBuilder();
-        for (int i = 0; i < args.length; i++) {
-            switch (args[i]) {
-                case "--limit": options.limit = Integer.parseInt(args[++i]); break;
-                case "--children": options.maxChildren = Integer.parseInt(args[++i]); break;
-                case "--depth": options.depth = Integer.parseInt(args[++i]); break;
-                case "--top": options.top = Integer.parseInt(args[++i]); break;
-                case "--timeout": options.timeoutSeconds = Integer.parseInt(args[++i]); break;
-                case "--filter": options.filter = args[++i]; break;
-                case "--config": configPath = args[++i]; break;
-                case "--tree": showTree = true; break;
-                case "--quiet": verbose = false; break;
-                case "-h": case "--help": printHelp(); return;
-                default:
-                    if (query.length() > 0) query.append(' ');
-                    query.append(args[i]);
+        try {
+            for (int i = 0; i < args.length; i++) {
+                switch (args[i]) {
+                    case "--limit": options.limit = intArg(args, ++i, "--limit"); break;
+                    case "--children": options.maxChildren = intArg(args, ++i, "--children"); break;
+                    case "--depth": options.depth = intArg(args, ++i, "--depth"); break;
+                    case "--top": options.top = intArg(args, ++i, "--top"); break;
+                    case "--timeout": options.timeoutSeconds = intArg(args, ++i, "--timeout"); break;
+                    case "--filter": options.filter = textArg(args, ++i, "--filter"); break;
+                    case "--config": configPath = textArg(args, ++i, "--config"); break;
+                    case "--tree": showTree = true; break;
+                    case "--quiet": verbose = false; break;
+                    case "--no-expand": options.expand = false; break;
+                    case "-h": case "--help": printHelp(); return;
+                    default:
+                        if (args[i].startsWith("--")) throw new IllegalArgumentException("沒有這個選項：" + args[i]);
+                        if (query.length() > 0) query.append(' ');
+                        query.append(args[i]);
+                }
             }
+        } catch (IllegalArgumentException e) {
+            System.out.println("參數錯誤：" + e.getMessage() + "（輸入 --help 看所有選項）");
+            System.exit(2);
         }
 
         AppConfig cfg = new AppConfig(Paths.get(configPath));
@@ -48,7 +55,7 @@ public class Main {
         }
 
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-        System.out.println("郁見電影，漫遊四方 — Stage 4測試版（輸入關鍵字後按 Enter，輸入 q 離開）");
+        System.out.println("郁見電影，漫遊四方 — Stage 4（輸入關鍵字後按 Enter，輸入 q 離開）");
         while (true) {
             System.out.print("\n搜尋 > ");
             String line = in.readLine();
@@ -71,7 +78,9 @@ public class Main {
     private static void print(SearchResult r) {
         String line = "─".repeat(78);
         System.out.println(line);
-        System.out.println("查詢：" + r.rawQuery() + "    實際搜尋：" + r.searchQuery());
+        System.out.println("查詢：" + r.rawQuery() + "（" + r.language().getLabel() + "）    實際搜尋：" + r.searchQuery()
+                + (r.secondQuery() == null ? "" : " → " + r.secondQuery()));
+        if (r.notice() != null) System.out.println("⚠ " + r.notice());
         StringBuilder kw = new StringBuilder();
         for (Keyword k : r.keywords()) {
             if (kw.length() > 0) kw.append("、");
@@ -83,14 +92,23 @@ public class Main {
                 r.candidateCount(), r.ranked().size(), r.elapsedMillis() / 1000.0);
         System.out.println(line);
 
+        if (!r.ranked().isEmpty()) {
+            System.out.println("依類別排列：電影 > 相關紀錄片 > 電影周邊 > 影片 > 其他相關，同類別內依總分高低");
+        }
         int rank = 1;
+        ResultType section = null;
         for (Tree t : r.ranked()) {
             Node root = t.getRoot();
+            if (t.getType() != section) {
+                section = t.getType();
+                System.out.println("\n── " + section.getLabel() + " " + "─".repeat(70));
+            }
             int orig = root.getOriginalRank();
             String move = orig == 0 ? "" : (orig > rank ? "↑" + (orig - rank) : orig < rank ? "↓" + (rank - orig) : "—");
             System.out.printf("#%-2d 總分 %7.1f   原排名 #%-2d %s   %d 個網頁%n",
                                        rank, Ranker.adjustedScore(t), orig, move, t.size());
-            System.out.println("    " + Tree.shorten(root.getTitle().isEmpty() ? "(無標題)" : root.getTitle(), 70));
+            System.out.println("    [" + t.getType().getLabel() + "] "
+                    + Tree.shorten(root.getTitle().isEmpty() ? "(無標題)" : root.getTitle(), 70));
             System.out.println("    " + root.getUrl());
             if (!root.getSnippet().isEmpty()) System.out.println("    摘要：" + Tree.shorten(root.getSnippet(), 90));
             System.out.println("    命中：" + Tree.keywordSummary(root, 8)
@@ -103,6 +121,24 @@ public class Main {
             rank++;
         }
         if (r.ranked().isEmpty()) System.out.println("沒有符合的結果。");
+    }
+
+    /** 讀取選項後面的正整數，例如 --limit 20 */
+    private static int intArg(String[] args, int i, String name) {
+        String v = textArg(args, i, name);
+        try {
+            int n = Integer.parseInt(v);
+            if (n < 0) throw new NumberFormatException();
+            return n;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(name + " 後面要接正整數，例如 " + name + " 10（收到「" + v + "」）");
+        }
+    }
+
+    /** 讀取選項後面的文字，例如 --filter 動畫 */
+    private static String textArg(String[] args, int i, String name) {
+        if (i >= args.length) throw new IllegalArgumentException(name + " 後面要接一個值");
+        return args[i];
     }
 
     private static String trim(double d) {
@@ -119,6 +155,7 @@ public class Main {
                 + "  --tree         顯示每個網站的子網頁樹與各節點關鍵字次數\n"
                 + "  --timeout N    單一網頁下載逾時秒數（預設 8）\n"
                 + "  --config 路徑  設定檔（預設 config.properties）\n"
-                + "  --quiet        不顯示處理過程");
+                + "  --quiet        不顯示處理過程\n"
+                + "  --no-expand    不做語意分析與第二次搜尋（每次查詢只用 1 次搜尋 API 額度）");
     }
 }

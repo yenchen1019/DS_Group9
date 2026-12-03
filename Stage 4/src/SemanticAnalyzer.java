@@ -1,0 +1,318 @@
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+/** Stage 4: 語意分析 (跨網域 DF 驗證版) */
+public class SemanticAnalyzer {
+    
+    // 擴充停用詞表：加入網頁常見底板字、維基百科廢字
+    private static final Set<String> STOPWORDS = Set.of(
+        "的", "了", "和", "與", "或", "是", "在", "我", "有", "也", "就", "不", "人", "都", 
+        "一", "一個", "上", "這", "為", "影片", "電影", "線上", "觀看", "可以", "我們",
+        "他", "她", "它", "中", "及", "等", "被", "把", "從", "到", "向", "著",
+        "a", "an", "the", "in", "on", "at", "to", "for", "of", "and", "or", "is", "are",
+        "te", "da", "le", "la", "de", "el", "al", "en",
+        "百科", "維基", "維基百科", "自由", "首頁", "分類", "編輯", "導覽", "搜尋", "閱讀", "檢視", "作品", "主演"
+    );
+
+    /** 書名號裡的片名，2～12 字 */
+    private static final Pattern BOOK_TITLE = Pattern.compile("《([^》]{2,12})》");
+
+    /** 常出現在切壞的 N-gram 頭尾的虛字 */
+    private static final String FILLER_CHARS = "的了和與及或是在有我你他她它們這那也就都不之而以於為把被從到嗎呢吧啊個等";
+
+    /** 用空格分詞的語言（英文、西班牙文、韓文）的停用詞 */
+    private static final Set<String> WORD_STOPWORDS = Set.of(
+        "the", "a", "an", "and", "or", "of", "in", "on", "at", "to", "for", "with", "by", "from", "is", "are",
+        "was", "were", "be", "this", "that", "these", "those", "it", "its", "as", "you", "your", "we", "our",
+        "they", "their", "he", "she", "his", "her", "not", "no", "all", "more", "most", "new", "best", "top",
+        "how", "what", "why", "when", "who", "which", "can", "will", "about", "into", "out", "up", "has", "have",
+        "had", "do", "does", "watch", "online", "free", "full", "official", "video", "videos", "list",
+        "wikipedia", "youtube", "com", "www", "http", "https",
+        "el", "la", "los", "las", "un", "una", "de", "del", "y", "o", "en", "con", "por", "para", "que", "se",
+        "su", "sus", "al", "lo", "es", "son", "más", "como", "todo", "todos", "ver", "gratis", "mejores", "mejor",
+        "nueva", "nuevo", "sobre", "este", "esta", "estos", "sin", "entre", "desde", "hasta", "pero", "muy",
+        "también", "fue", "ser", "hay", "cuando", "donde", "porque", "aquí", "así",
+        "after", "before", "over", "than", "then", "there", "here", "just", "only", "also", "very", "like",
+        "get", "one", "two", "first", "time", "year", "years", "day",
+        "나오는", "나온", "같은", "관련", "모음", "정리", "보는", "보면", "에서", "으로",
+        "및", "그리고", "있는", "하는", "대한", "위한", "이", "그", "저", "더", "최고", "추천", "보기", "다시보기",
+        "무료", "공식", "영상");
+
+    /** 日文助詞：出現在 N-gram 頭尾多半是切壞的片段 */
+    private static final String JAPANESE_FILLER_CHARS = "のがをはにでともやへ";
+    /** 泰文的前置母音（เ แ โ ใ ไ）不會出現在詞尾 */
+    private static final String THAI_LEADING_VOWELS = "เแโใไ";
+
+    /** 中文的延伸詞（原本的用法） */
+    public static List<String> extractExtendedKeywords(List<Tree> topTrees, List<Keyword> existingKeywords, int limit) {
+        return extractExtendedKeywords(topTrees, existingKeywords, limit, Language.ZH);
+    }
+
+    /**
+     * 依查詢的語言找延伸詞：英文、西班牙文、韓文用「單字」與「兩個單字的詞組」；
+     * 中文、日文用 2～4 字的片段；泰文沒有空格、詞比較長，用 2～6 字的片段。
+     */
+    public static List<String> extractExtendedKeywords(List<Tree> topTrees, List<Keyword> existingKeywords, int limit,
+                                                       Language lang) {
+        Set<String> alwaysSearched = alwaysSearched(lang);
+        Map<String, Integer> termFrequency = new HashMap<>(); 
+        
+        // 【關鍵優化】：這裡的 Set 改為儲存 Domain (網域)，而不是單一網址
+        Map<String, Set<String>> domainFrequency = new HashMap<>(); 
+        
+        Set<String> existingNames = existingKeywords.stream()
+                .map(k -> k.getName().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
+
+        int analyzeCount = Math.min(topTrees.size(), 5);
+        for (int i = 0; i < analyzeCount; i++) {
+            Node root = topTrees.get(i).getRoot();
+            
+            // 取得該網頁的網域 (例如: zh.wikipedia.org)
+            String domain = getHost(root.getUrl()); 
+            
+            String rawText = root.getTitle() + " " + root.getSnippet();
+
+            // 《片名》整個當成一個候選詞（例如《為了與你相遇》），不會被 N-gram 切成「了與你」
+            Matcher titleMatcher = BOOK_TITLE.matcher(rawText);
+            while (titleMatcher.find()) {
+                String term = titleMatcher.group(1).trim().toLowerCase(Locale.ROOT);
+                if (term.length() >= 2 && !STOPWORDS.contains(term) && !isExisting(term, existingNames)) {
+                    termFrequency.merge(term, 1, Integer::sum);
+                    domainFrequency.computeIfAbsent(term, t -> new HashSet<>()).add(domain);
+                }
+            }
+
+            String text = rawText.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]", " "); 
+            
+            String[] parts = text.split("\\s+");
+
+            if (lang.usesSpaces()) {
+                addWordCandidates(parts, lang, alwaysSearched, existingNames, domain, termFrequency, domainFrequency);
+                continue;
+            }
+            if (lang == Language.JA) {
+                addJapaneseCandidates(rawText, alwaysSearched, existingNames, domain, termFrequency, domainFrequency);
+                continue;
+            }
+            int maxLen = lang == Language.TH ? 6 : 4;
+
+            for (String part : parts) {
+                if (part.length() < 2) continue; 
+                
+                // 過濾純英文、純數字與英數混合字串（34cm、3d、2016年的 2016 等尺寸/規格字）
+                if (part.matches("[a-z0-9]+")) {
+                    continue; 
+                }
+
+                // 擷取 N-gram（中文、日文 2～4 字，泰文 2～6 字）
+                for (int len = 2; len <= Math.min(part.length(), maxLen); len++) {
+                    for (int j = 0; j <= part.length() - len; j++) {
+                        String term = part.substring(j, j + len).toLowerCase(Locale.ROOT);
+                        
+                        if (!isNumeric(term) 
+                            && !term.matches("[a-z0-9]+") 
+                            && !STOPWORDS.contains(term) 
+                            && !hasFillerEdge(term)
+                            && !badEdge(term, lang)                   // 日文助詞、泰文上下標符號切壞的片段
+                            && !term.matches(".*[a-z0-9].*")          // 中英混在一起的殘字（物mov）
+                            && !containsAny(term, alwaysSearched)     // 搜尋字串本來就有「電影」，不用再當延伸詞
+                            && !cutsThrough(part, j, len, alwaysSearched)   // 切到「電影」一半（狗狗電）
+                            && !isExisting(term, existingNames)) {
+                            
+                            termFrequency.put(term, termFrequency.getOrDefault(term, 0) + 1);
+                            
+                            // 記錄這個詞出現在哪個網域
+                            domainFrequency.putIfAbsent(term, new HashSet<>());
+                            domainFrequency.get(term).add(domain);
+                        }
+                    }
+                }
+            }
+        }
+
+        Map<String, Double> termScores = new HashMap<>();
+        
+        for (Map.Entry<String, Integer> entry : termFrequency.entrySet()) {
+            String term = entry.getKey();
+            int tf = entry.getValue();
+            
+            // 計算跨網域頻率 (DF)
+            int df = domainFrequency.get(term).size();
+            
+            // 【終極殺手鐧】：如果分析的網頁大於 1 個，但這個詞只出現在「單一網域」(DF < 2)
+            // 代表它極度可能是該網站的專有名詞 (如劉偉儀) 或是殘破句 (如本翻閱出)，直接淘汰！
+            if (analyzeCount > 1 && df < 2) {
+                continue; 
+            }
+            
+            double idfWeight = (double) analyzeCount / Math.max(1, df); 
+            double score = tf * idfWeight;
+            
+            if (term.length() >= 3) {
+                score *= 1.2; 
+            }
+            
+            termScores.put(term, score);
+        }
+
+        removeSubsumed(termScores, termFrequency);
+
+        return termScores.entrySet().stream()
+                .filter(e -> e.getValue() > 1.0) 
+                .sorted((a, b) -> Double.compare(b.getValue(), a.getValue()))
+                .map(Map.Entry::getKey)
+                .limit(limit)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 去掉被更長候選詞完全包含、且出現次數沒有比較多的片段。
+     * 例如「冒險喜」出現次數和「冒險喜劇」一樣，代表它只是「冒險喜劇」的一部分，留長的就好。
+     */
+    private static void removeSubsumed(Map<String, Double> termScores, Map<String, Integer> termFrequency) {
+        List<String> terms = new ArrayList<>(termScores.keySet());
+        terms.sort((a, b) -> b.length() - a.length());
+        Set<String> kept = new LinkedHashSet<>();
+        for (String t : terms) {
+            boolean subsumed = false;
+            for (String longer : kept) {
+                if (longer.length() > t.length() && longer.contains(t)
+                        && termFrequency.get(longer) >= termFrequency.get(t)) {
+                    subsumed = true;
+                    break;
+                }
+            }
+            if (subsumed) termScores.remove(t);
+            else kept.add(t);
+        }
+    }
+
+    /** 開頭或結尾是虛字（了、與、你…）的 N-gram 多半是切壞的殘字，例如「了與你」「與你相遇」 */
+    private static boolean hasFillerEdge(String term) {
+        return FILLER_CHARS.indexOf(term.charAt(0)) >= 0
+                || FILLER_CHARS.indexOf(term.charAt(term.length() - 1)) >= 0;
+    }
+
+    /** 搜尋時本來就會帶上的字（「電影」、movie、película…），含有它們的片段（猜電影滑）不當延伸詞 */
+    private static Set<String> alwaysSearched(Language lang) {
+        Set<String> out = new HashSet<>(List.of("電影", "影片", lang.getMovieWord().toLowerCase(Locale.ROOT)));
+        if (lang == Language.EN) out.addAll(List.of("movie", "movies", "film", "films"));
+        if (lang == Language.ES) out.addAll(List.of("película", "películas", "peli", "pelis", "cine"));
+        return out;
+    }
+
+    /** 片段 part[start, start+len) 是否只切到某個「電影」的一半（例如「狗狗電影」切出「狗狗電」） */
+    private static boolean cutsThrough(String part, int start, int len, Set<String> words) {
+        int end = start + len;
+        for (String w : words) {
+            for (int i = part.indexOf(w); i >= 0; i = part.indexOf(w, i + 1)) {
+                int wEnd = i + w.length();
+                boolean overlaps = start < wEnd && i < end;
+                boolean covers = start <= i && wEnd <= end;
+                if (overlaps && !covers) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean containsAny(String term, Set<String> words) {
+        for (String w : words) if (term.contains(w)) return true;
+        return false;
+    }
+
+    /** 日文：頭尾是助詞；泰文：開頭是上下標符號（不能單獨存在）或結尾是前置母音 */
+    private static boolean badEdge(String term, Language lang) {
+        if (lang == Language.JA) {
+            return JAPANESE_FILLER_CHARS.indexOf(term.charAt(0)) >= 0
+                    || JAPANESE_FILLER_CHARS.indexOf(term.charAt(term.length() - 1)) >= 0;
+        }
+        if (lang == Language.TH) {
+            return Character.getType(term.charAt(0)) == Character.NON_SPACING_MARK
+                    || THAI_LEADING_VOWELS.indexOf(term.charAt(term.length() - 1)) >= 0;
+        }
+        return false;
+    }
+
+    /**
+     * 日文：依文字種類切成完整的詞，一段連續的漢字（劇場公開）或一段連續的片假名（ハート、ビースト）算一個詞；
+     * 平假名多半是助詞、詞尾（の、する），不當候選詞。避免 N-gram 切出「スト」這種片段。
+     */
+    private static void addJapaneseCandidates(String text, Set<String> alwaysSearched, Set<String> existingNames,
+                                              String domain, Map<String, Integer> termFrequency,
+                                              Map<String, Set<String>> domainFrequency) {
+        StringBuilder run = new StringBuilder();
+        Character.UnicodeScript runScript = null;
+        for (int i = 0; i <= text.length(); i++) {
+            char c = i < text.length() ? text.charAt(i) : ' ';
+            // 長音符號「ー」在 Unicode 屬於 COMMON，要當成片假名，否則「ビースト」會被切成「ビ」「スト」
+            Character.UnicodeScript sc = c == 'ー' ? Character.UnicodeScript.KATAKANA
+                    : Character.isLetter(c) ? Character.UnicodeScript.of(c) : null;
+            boolean keep = sc == Character.UnicodeScript.HAN || sc == Character.UnicodeScript.KATAKANA;
+            if (keep && sc == runScript) {
+                run.append(c);
+                continue;
+            }
+            String term = run.toString().toLowerCase(Locale.ROOT);
+            if (term.length() >= 2 && !STOPWORDS.contains(term) && !containsAny(term, alwaysSearched)
+                    && !isExisting(term, existingNames)) {
+                addCandidate(term, domain, termFrequency, domainFrequency);
+            }
+            run.setLength(0);
+            runScript = keep ? sc : null;
+            if (keep) run.append(c);
+        }
+    }
+
+    /** 用空格分詞的語言：每個有意義的單字，以及相鄰兩個單字組成的詞組（toy story） */
+    private static void addWordCandidates(String[] words, Language lang, Set<String> alwaysSearched,
+                                          Set<String> existingNames, String domain,
+                                          Map<String, Integer> termFrequency, Map<String, Set<String>> domainFrequency) {
+        int minLen = lang == Language.KO ? 2 : 3;
+        String prev = null;
+        for (String w : words) {
+            boolean ok = w.length() >= minLen && !WORD_STOPWORDS.contains(w) && !w.matches(".*\\d.*")
+                    && !alwaysSearched.contains(w) && !isExisting(w, existingNames);
+            if (ok) {
+                addCandidate(w, domain, termFrequency, domainFrequency);
+                if (prev != null) addCandidate(prev + " " + w, domain, termFrequency, domainFrequency);
+            }
+            prev = ok ? w : null;
+        }
+    }
+
+    private static void addCandidate(String term, String domain,
+                                     Map<String, Integer> termFrequency, Map<String, Set<String>> domainFrequency) {
+        termFrequency.merge(term, 1, Integer::sum);
+        domainFrequency.computeIfAbsent(term, t -> new HashSet<>()).add(domain);
+    }
+
+    private static boolean isNumeric(String str) {
+        return str.matches("\\d+");
+    }
+
+    /**
+     * 是否和已有的關鍵字重複（互相包含）。
+     * 單字關鍵字（擦邊拆出來的「桌」「墊」）不參與比對：
+     * 否則任何含有該字的詞（桌遊、影評…）都會被誤排除，導致抓不到延伸詞。
+     */
+    private static boolean isExisting(String term, Set<String> existingNames) {
+        for (String ex : existingNames) {
+            if (ex.codePointCount(0, ex.length()) < 2) continue;
+            if (ex.contains(term) || term.contains(ex)) return true;
+        }
+        return false;
+    }
+    
+    // 解析網址的輔助方法
+    private static String getHost(String urlStr) {
+        try {
+            String host = java.net.URI.create(urlStr).getHost();
+            return host == null ? "" : host.toLowerCase(Locale.ROOT);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+}
