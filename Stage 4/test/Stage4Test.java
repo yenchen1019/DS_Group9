@@ -204,10 +204,12 @@ public class Stage4Test {
         check("語意分析只看有完整查詢詞的網頁",
                 SearchKeywordCommand.treesForAnalysis(List.of(vampire, straw1, straw2), List.of("吸管")), List.of(straw1, straw2));
 
-        check("分層排序：有完整查詢詞的排前面",
-                SearchKeywordCommand.tierByQueryWord(List.of(vampire, straw1, straw2), List.of("吸管")), List.of(straw1, straw2, vampire));
-        check("分層排序：都沒有完整查詢詞時不變",
-                SearchKeywordCommand.tierByQueryWord(List.of(vampire, straw1), List.of("桌墊")), List.of(vampire, straw1));
+        check("只留相關：拿掉沒有完整查詢詞的網站",
+                SearchKeywordCommand.keepOnlyRelated(List.of(vampire, straw1, straw2), List.of("吸管")), List.of(straw1, straw2));
+        check("只留相關：一個都沒有時回傳空清單（改用擦邊結果）",
+                SearchKeywordCommand.keepOnlyRelated(List.of(vampire, straw1), List.of("桌墊")), List.of());
+        check("只留相關：查詢全是字典詞時不篩選",
+                SearchKeywordCommand.keepOnlyRelated(List.of(vampire, straw1), List.of()), List.of(vampire, straw1));
 
         // 標題去重用的比對字串
         check("標題去重：去掉結尾網站名",
