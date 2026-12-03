@@ -51,7 +51,7 @@ public class Stage4Test {
         pages.put("/short", page("狗", "這是一部關於狗的電影介紹頁面，內容完全正常。"));
         pages.put("/shop1", page("加大桌墊", "桌墊 售價 299 元，免運，加入購物車，現貨供應"));
         pages.put("/shop2", page("滑鼠桌墊", "桌墊 特價 199 元，運費另計，宅配到府，商品規格"));
-        for (int i = 1; i <= 5; i++) pages.put("/dog" + i, page("狗電影" + i, "一部關於狗的電影，導演拍攝了很多狗"));
+        for (int i = 1; i <= 5; i++) pages.put("/dog" + i, page("狗電影" + i, "這部電影的導演拍攝了很多狗，上映後票房很好，主演是狗"));
         pages.put("/yu", page("郁方", "郁方 主演的電影作品"));
         pages.put("/blank", "<html><head></head><body><div id=\"app\"></div></body></html>");
 
@@ -104,37 +104,47 @@ public class Stage4Test {
             filtered.filter = "導演";
             check("篩選條件", ViewControl.getInstance().onSearch("狗", filtered, null).ranked().size(), 1);
 
-            // 補充搜尋：相關網站少於 5 個才補搜；人名只補搜紀錄片、不補搜電影周邊
+            // 依序往下找：電影 → 紀錄片 → 電影周邊；結果不滿 top 個時也往下找來補
             List<String> logs = new ArrayList<>();
             ViewControl.getInstance().onSearch("狗", new SearchOptions(), logs::add);
-            check("補充搜尋：相關網站少於 5 個時補搜", logs.stream().anyMatch(m -> m.contains("【補充搜尋】")), true);
+            check("有電影但不滿 10 個：補找紀錄片", logs.stream().anyMatch(m -> m.contains("【紀錄片搜尋】結果只有")), true);
+            check("有電影但不滿 10 個：最後擴大搜尋", logs.stream().anyMatch(m -> m.contains("【擴大搜尋】")), true);
 
             StringBuilder dogSeeds = new StringBuilder();
             for (int i = 1; i <= 5; i++) dogSeeds.append(base).append("/dog").append(i).append(" | 狗電影").append(i).append(" | 狗\n");
             Files.writeString(seeds, dogSeeds.toString());
+            SearchOptions top5 = new SearchOptions();
+            top5.top = 5;
             logs.clear();
-            ViewControl.getInstance().onSearch("狗", new SearchOptions(), logs::add);
-            check("補充搜尋：相關網站夠多時不補搜", logs.stream().anyMatch(m -> m.contains("【補充搜尋】")), false);
+            SearchResult enough = ViewControl.getInstance().onSearch("狗", top5, logs::add);
+            check("有電影且滿 top 個：不再往下找", logs.stream().anyMatch(m -> m.contains("【紀錄片搜尋】")), false);
+            check("有電影且滿 top 個：結果都是電影", enough.ranked().stream().allMatch(t -> t.getType() == ResultType.MOVIE), true);
+
+            Files.writeString(seeds, base + "/shop1 | 加大桌墊 | 桌墊\n" + base + "/shop2 | 滑鼠桌墊 | 桌墊\n");
+            SearchOptions top2 = new SearchOptions();
+            top2.top = 2;
+            logs.clear();
+            ViewControl.getInstance().onSearch("桌墊", top2, logs::add);
+            check("沒有電影：改找紀錄片", logs.stream().anyMatch(m -> m.contains("沒有找到相關電影，改找")), true);
+            check("沒有電影也沒有紀錄片：改找電影周邊", logs.stream().anyMatch(m -> m.contains("沒有找到相關電影或紀錄片")), true);
 
             Files.writeString(seeds, base + "/yu | 郁方 | 郁方 主演\n");
+            SearchOptions top1 = new SearchOptions();
+            top1.top = 1;
             logs.clear();
-            ViewControl.getInstance().onSearch("郁方", new SearchOptions(), logs::add);
-            check("補充搜尋：人名會補搜紀錄片", logs.stream().anyMatch(m -> m.contains("【紀錄片搜尋】")), true);
-            check("補充搜尋：人名不補搜電影周邊", logs.stream().anyMatch(m -> m.contains("【周邊搜尋】")), false);
+            ViewControl.getInstance().onSearch("郁方", top1, logs::add);
+            check("人名：沒有電影時找紀錄片", logs.stream().anyMatch(m -> m.contains("【紀錄片搜尋】")), true);
+            check("人名：不找電影周邊", logs.stream().anyMatch(m -> m.contains("【周邊搜尋】")), false);
 
-            // 周邊模式 + 第二次搜尋失敗：結果都是購物頁面 → 切到周邊模式；
-            // 在送出第二次搜尋前刪掉 seeds 檔，讓第二次搜尋失敗，應保留第一次的結果
+            // 往下找的搜尋失敗：在送出紀錄片搜尋前刪掉 seeds 檔，之後的搜尋都會失敗，應保留第一次的結果
             Files.writeString(seeds, base + "/shop1 | 加大桌墊 | 桌墊\n" + base + "/shop2 | 滑鼠桌墊 | 桌墊\n");
-            boolean[] merchMode = {false};
             SearchResult r3 = ViewControl.getInstance().onSearch("桌墊", new SearchOptions(), msg -> {
-                if (msg.contains("【周邊模式】")) {
-                    merchMode[0] = true;
+                if (msg.contains("【紀錄片搜尋】")) {
                     try { Files.deleteIfExists(seeds); } catch (Exception ignored) { }
                 }
             });
-            check("周邊模式：購物頁面為主時切換", merchMode[0], true);
-            check("第二次搜尋失敗時保留第一次結果", r3.ranked().size(), 2);
-            check("第二次搜尋失敗時顯示提醒", r3.notice() != null && r3.notice().contains("第二次搜尋失敗"), true);
+            check("之後的搜尋失敗時保留第一次結果", r3.ranked().size(), 2);
+            check("之後的搜尋失敗時顯示提醒", r3.notice() != null && r3.notice().contains("搜尋失敗"), true);
         } finally {
             server.stop(0);
         }
@@ -190,6 +200,12 @@ public class Stage4Test {
         check("語意分析：被長詞包含的「冒險喜」淘汰", ext.contains("冒險喜"), false);
         check("語意分析：《片名》整個當延伸詞", ext.contains("為了與你相遇"), true);
         check("語意分析：單字關鍵字不會擋掉「桌遊」", ext.contains("桌遊"), true);
+        List<Tree> junk = new ArrayList<>();
+        junk.add(new Tree(new Node("電影好物MOVIE TOWN猜電影滑鼠墊", "https://j.example/1", "猜電影滑鼠墊"), uf));
+        junk.add(new Tree(new Node("SAME電影好物MOVIE TOWN猜電影滑鼠墊", "https://k.example/2", "猜電影滑鼠墊"), uf));
+        List<String> junkExt = SemanticAnalyzer.extractExtendedKeywords(junk, qp.parse("桌墊"), 10);
+        check("語意分析：不出現中英混雜的殘字", junkExt.stream().anyMatch(t -> t.matches(".*[a-z0-9].*")), false);
+        check("語意分析：不出現含「電影」的片段", junkExt.stream().anyMatch(t -> t.contains("電影")), false);
 
         // 電影周邊：作品/角色與周邊詞會加分；購物頁面判斷
         KeywordDictionary dict = new KeywordDictionary();
@@ -203,7 +219,7 @@ public class Stage4Test {
         check("購物頁面：商品頁", SearchKeywordCommand.looksLikeShoppingPage("桌墊 售價 299 元 免運 加入購物車"), true);
         check("購物頁面：電影介紹不是", SearchKeywordCommand.looksLikeShoppingPage("忠犬小八 電影介紹 導演 上映 影評"), false);
 
-        // 周邊模式的紀錄片：講這個東西的紀錄片排最前面；商品、只沾到邊的不算
+        // 相關紀錄片：講這個東西的紀錄片；商品、只沾到邊的不算
         Tree docCup = new Tree(new Node("陶藝紀錄片試片", "https://d.example/1", "陶藝家做出粉紅色杯子的釉色實驗紀錄片"), uf);
         Tree docWine = new Tree(new Node("柯南果然是紀錄片", "https://d.example/2", "要做這個實驗你家要有紅酒杯"), uf);
         Tree merchDoc = new Tree(new Node("權志龍紀錄片 限定款 電影主題雙層杯子", "https://d.example/3", "現貨"), uf);

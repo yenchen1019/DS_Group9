@@ -72,6 +72,8 @@ public class SemanticAnalyzer {
                             && !term.matches("[a-z0-9]+") 
                             && !STOPWORDS.contains(term) 
                             && !hasFillerEdge(term)
+                            && !term.matches(".*[a-z0-9].*")          // 中英混在一起的殘字（物mov）
+                            && !containsAny(term, ALWAYS_SEARCHED)    // 搜尋字串本來就有「電影」，不用再當延伸詞
                             && !isExisting(term, existingNames)) {
                             
                             termFrequency.put(term, termFrequency.getOrDefault(term, 0) + 1);
@@ -146,6 +148,14 @@ public class SemanticAnalyzer {
     private static boolean hasFillerEdge(String term) {
         return FILLER_CHARS.indexOf(term.charAt(0)) >= 0
                 || FILLER_CHARS.indexOf(term.charAt(term.length() - 1)) >= 0;
+    }
+
+    /** 搜尋時本來就會帶上的字，含有它們的片段（猜電影滑）不當延伸詞 */
+    private static final String[] ALWAYS_SEARCHED = {"電影", "影片"};
+
+    private static boolean containsAny(String term, String[] words) {
+        for (String w : words) if (term.contains(w)) return true;
+        return false;
     }
 
     private static boolean isNumeric(String str) {
