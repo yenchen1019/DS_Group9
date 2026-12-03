@@ -24,6 +24,10 @@ public class SearchKeywordCommand extends AbstractCommand {
     private Exception error;
     private String secondQuery;   // 第二次搜尋送出的字串（顯示用），沒有第二次搜尋時為 null
     private String notice;        // 要提醒使用者的訊息（例如第二次搜尋失敗）
+    private boolean merchMode;    // 是否進入周邊模式（結果會把相關紀錄片排在最前面）
+
+    /** 周邊模式下，最多把幾部相關紀錄片排在最前面 */
+    private static final int MAX_PINNED_DOCUMENTARIES = 3;
 
     public SearchKeywordCommand(String rawQuery, List<Keyword> keywords, SearchOptions options,
                                 KeywordDictionary dictionary, QueryProcessor queryProcessor,
@@ -62,6 +66,10 @@ public class SearchKeywordCommand extends AbstractCommand {
             // 再用 FILLER_CHARS 擋掉漏網的虛字，避免「的」這種字在網頁裡出現幾百次而灌分。
             // 擦邊過濾用的詞：要在 keywords 加入單字/延伸詞「之前」先算好
             List<String> relatedTerms = borderlineTerms(keywords);
+            // 使用者輸入、不在字典裡的完整查詢詞（例如「杯子」），用來判斷紀錄片是不是在講這個東西
+            List<String> queryWords = keywords.stream()
+                    .filter(k -> k.getCategory() == KeywordCategory.QUERY)
+                    .map(k -> k.getName().toLowerCase(Locale.ROOT)).collect(Collectors.toList());
 
             for (String single : charsToSplit(keywords)) {
                 initialCategories.putIfAbsent(single, KeywordCategory.EXTENDED);
@@ -96,13 +104,38 @@ public class SearchKeywordCommand extends AbstractCommand {
                 if (!options.expand) {
                     log.accept("【語意分析】已關閉擴展搜尋（--no-expand），只用第一次搜尋的結果。");
                 } else if (isMerchMode(firstPassRanked, keywords)) {
-                    // 【周邊模式】初次結果大多是購物頁面 → 使用者在找商品，改找「電影周邊」版本的商品
-                    String merchQuery = queryProcessor.normalize(rawQuery) + " 電影周邊";
-                    log.accept("【周邊模式】初次結果多為購物頁面，改找電影周邊商品：送出搜尋「" + merchQuery + "」");
-                    secondPassTrees = performSearchPass(merchQuery, initialMatcher, initialCategories,
-                            seenUrlKeys(firstPassTrees));
-                    secondQuery = "周邊搜尋「" + merchQuery + "」";
-                    offsetOriginalRanks(firstPassTrees, secondPassTrees);
+                    // 【周邊模式】初次結果大多是購物頁面 → 使用者在找商品，
+                    // 改找「這個東西的紀錄片」（例如製作杯子的紀錄片）與「電影周邊」版本的商品
+                    merchMode = true;
+                    String base = queryProcessor.normalize(rawQuery);
+                    List<String> searched = new ArrayList<>();
+                    log.accept("【周邊模式】初次結果多為購物頁面，改找相關紀錄片與電影周邊商品");
+
+                    String docQuery = base + " 紀錄片";
+                    log.accept("【紀錄片搜尋】送出搜尋：「" + docQuery + "」");
+                    try {
+                        List<Tree> docTrees = performSearchPass(docQuery, initialMatcher, initialCategories,
+                                seenUrlKeys(firstPassTrees));
+                        offsetOriginalRanks(firstPassTrees, docTrees);
+                        secondPassTrees.addAll(docTrees);
+                        searched.add("紀錄片搜尋「" + docQuery + "」");
+                        secondQuery = String.join("、", searched);
+                    } catch (InterruptedException e) {
+                        throw e;
+                    } catch (Exception e) {
+                        addNotice("紀錄片搜尋失敗（" + e.getMessage() + "）");
+                    }
+
+                    String merchQuery = base + " 電影周邊";
+                    log.accept("【周邊搜尋】送出搜尋：「" + merchQuery + "」");
+                    List<Tree> fetched = new ArrayList<>(firstPassTrees);
+                    fetched.addAll(secondPassTrees);
+                    List<Tree> merchTrees = performSearchPass(merchQuery, initialMatcher, initialCategories,
+                            seenUrlKeys(fetched));
+                    offsetOriginalRanks(fetched, merchTrees);
+                    secondPassTrees.addAll(merchTrees);
+                    searched.add("周邊搜尋「" + merchQuery + "」");
+                    secondQuery = String.join("、", searched);
                 } else if (!firstPassRanked.isEmpty()) {
                     log.accept("【語意分析】開始從初步結果擷取延伸關鍵字...");
                     List<String> extendedTerms = SemanticAnalyzer.extractExtendedKeywords(firstPassRanked, keywords, 2);
@@ -144,10 +177,8 @@ public class SearchKeywordCommand extends AbstractCommand {
             } catch (InterruptedException e) {
                 throw e;
             } catch (Exception e) {
-                secondPassTrees = new ArrayList<>();
-                secondQuery = null;
-                notice = "第二次搜尋失敗（" + e.getMessage() + "），只顯示第一次搜尋的結果";
-                log.accept(notice);
+                // 已經成功的搜尋結果（例如紀錄片搜尋）保留，失敗的那次不加入
+                addNotice("第二次搜尋失敗（" + e.getMessage() + "），只顯示已取得的結果");
             }
 
             // ================== 最終統整與排序 ==================
@@ -161,6 +192,7 @@ public class SearchKeywordCommand extends AbstractCommand {
             }
             
             List<Tree> finalRanked = dedupeByTitle(ranker.rank(boManager.getBo()));
+            if (merchMode) finalRanked = pinDocumentaries(finalRanked, queryWords, MAX_PINNED_DOCUMENTARIES);
             List<Tree> filtered = ranker.filter(finalRanked, options.filter);
             
             // 候選網站數用「去掉重複標題之後」的數量，才會和畫面列出的網站對得上
@@ -333,6 +365,45 @@ public class SearchKeywordCommand extends AbstractCommand {
         return main.replaceAll("[^\\p{L}\\p{Nd}]", "").toLowerCase(Locale.ROOT);
     }
 
+    private void addNotice(String msg) {
+        notice = notice == null ? msg : notice + "；" + msg;
+        log.accept(msg);
+    }
+
+    /** 紀錄片的寫法 */
+    private static final String[] DOCUMENTARY_WORDS = {"紀錄片", "纪录片", "記錄片", "documentary", "紀實"};
+
+    /**
+     * 這個網站是不是「在講查詢的東西的紀錄片」，三個條件都要符合：
+     * 1. 網頁提到紀錄片
+     * 2. 標題或摘要有完整的查詢詞（例如「杯子」；只有「紅酒杯」不算）
+     * 3. 不是商品頁（擋掉「權志龍紀錄片 限定款 電影主題雙層杯」這種商品）
+     */
+    static boolean isDocumentaryAbout(Tree tree, List<String> queryWords) {
+        if (queryWords.isEmpty()) return false;
+        Node root = tree.getRoot();
+        String head = (root.getTitle() + " " + root.getSnippet()).toLowerCase(Locale.ROOT);
+        String all = head + " " + root.getBody().toLowerCase(Locale.ROOT);
+        boolean about = queryWords.stream().anyMatch(head::contains);
+        boolean documentary = Arrays.stream(DOCUMENTARY_WORDS).anyMatch(all::contains);
+        return about && documentary && !isProductPage(root);
+    }
+
+    /** 把相關紀錄片（最多 max 個）移到最前面，其餘維持原本的分數排序 */
+    static List<Tree> pinDocumentaries(List<Tree> ranked, List<String> queryWords, int max) {
+        List<Tree> docs = new ArrayList<>(), rest = new ArrayList<>();
+        for (Tree t : ranked) {
+            if (docs.size() < max && isDocumentaryAbout(t, queryWords)) {
+                t.setDocumentary(true);
+                docs.add(t);
+            } else {
+                rest.add(t);
+            }
+        }
+        docs.addAll(rest);
+        return docs;
+    }
+
     /** 已下載過的網址（正規化後），「https://a.com/x」和「https://a.com/x/」才會被當成同一頁 */
     private Set<String> seenUrlKeys(List<Tree> trees) {
         return trees.stream().map(t -> urlKey(t.getRoot().getUrl())).collect(Collectors.toSet());
@@ -353,6 +424,22 @@ public class SearchKeywordCommand extends AbstractCommand {
             "商品", "規格", "庫存", "NT$", "加購", "宅配", "超商取貨"
     };
     private static final int SHOPPING_WORDS_PER_PAGE = 3;
+
+    /**
+     * 出現在標題或摘要就幾乎可以確定是商品的字。蝦皮這類動態網頁讀不到正文，
+     * 只有標題和摘要，很難湊到 3 個購物詞，所以另外用標題/摘要判斷。
+     */
+    private static final String[] PRODUCT_TITLE_WORDS = {
+            "比價", "價格", "售價", "特價", "免運", "現貨", "限定", "正版", "周邊", "週邊", "特典", "開箱",
+            "官方授權", "購買", "團購", "預購"
+    };
+
+    /** 這個網頁是不是商品頁：正文有 3 個以上購物詞，或標題/摘要有明顯的商品詞 */
+    static boolean isProductPage(Node root) {
+        String head = root.getTitle() + " " + root.getSnippet();
+        if (Arrays.stream(PRODUCT_TITLE_WORDS).anyMatch(head::contains)) return true;
+        return looksLikeShoppingPage(head + " " + root.getBody());
+    }
 
     /** 這段文字看起來是不是購物頁面 */
     static boolean looksLikeShoppingPage(String text) {
@@ -375,8 +462,7 @@ public class SearchKeywordCommand extends AbstractCommand {
         int n = Math.min(5, rankedTrees.size());
         int shopping = 0;
         for (int i = 0; i < n; i++) {
-            Node root = rankedTrees.get(i).getRoot();
-            if (looksLikeShoppingPage(root.getTitle() + " " + root.getSnippet() + " " + root.getBody())) shopping++;
+            if (isProductPage(rankedTrees.get(i).getRoot())) shopping++;
         }
         return shopping * 2 > n;
     }

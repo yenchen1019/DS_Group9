@@ -181,6 +181,20 @@ public class Stage4Test {
         check("購物頁面：商品頁", SearchKeywordCommand.looksLikeShoppingPage("桌墊 售價 299 元 免運 加入購物車"), true);
         check("購物頁面：電影介紹不是", SearchKeywordCommand.looksLikeShoppingPage("忠犬小八 電影介紹 導演 上映 影評"), false);
 
+        // 周邊模式的紀錄片：講這個東西的紀錄片排最前面；商品、只沾到邊的不算
+        Tree docCup = new Tree(new Node("陶藝紀錄片試片", "https://d.example/1", "陶藝家做出粉紅色杯子的釉色實驗紀錄片"), uf);
+        Tree docWine = new Tree(new Node("柯南果然是紀錄片", "https://d.example/2", "要做這個實驗你家要有紅酒杯"), uf);
+        Tree merchDoc = new Tree(new Node("權志龍紀錄片 限定款 電影主題雙層杯子", "https://d.example/3", "現貨"), uf);
+        Tree merchCup = new Tree(new Node("電影造型杯子的比價推薦", "https://d.example/4", "威秀限定"), uf);
+        List<String> cup = List.of("杯子");
+        check("紀錄片：講杯子的紀錄片", SearchKeywordCommand.isDocumentaryAbout(docCup, cup), true);
+        check("紀錄片：只提到紅酒杯不算", SearchKeywordCommand.isDocumentaryAbout(docWine, cup), false);
+        check("紀錄片：名字有紀錄片的商品不算", SearchKeywordCommand.isDocumentaryAbout(merchDoc, cup), false);
+        check("商品頁：標題有比價", SearchKeywordCommand.isProductPage(merchCup.getRoot()), true);
+        List<Tree> pinned = SearchKeywordCommand.pinDocumentaries(List.of(merchCup, merchDoc, docWine, docCup), cup, 3);
+        check("紀錄片排到最前面", pinned.get(0), docCup);
+        check("其餘維持原本順序", pinned.subList(1, 4), List.of(merchCup, merchDoc, docWine));
+
         // 標題去重用的比對字串
         check("標題去重：去掉結尾網站名",
                 SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm) - 全電商"),
