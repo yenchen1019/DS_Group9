@@ -92,9 +92,17 @@ public class Main {
                 r.candidateCount(), r.ranked().size(), r.elapsedMillis() / 1000.0);
         System.out.println(line);
 
+        if (!r.ranked().isEmpty()) {
+            System.out.println("依類別排列：電影 > 相關紀錄片 > 電影周邊 > 影片 > 其他相關，同類別內依總分高低");
+        }
         int rank = 1;
+        ResultType section = null;
         for (Tree t : r.ranked()) {
             Node root = t.getRoot();
+            if (t.getType() != section) {
+                section = t.getType();
+                System.out.println("\n── " + section.getLabel() + " " + "─".repeat(70));
+            }
             int orig = root.getOriginalRank();
             String move = orig == 0 ? "" : (orig > rank ? "↑" + (orig - rank) : orig < rank ? "↓" + (rank - orig) : "—");
             System.out.printf("#%-2d 總分 %7.1f   原排名 #%-2d %s   %d 個網頁%n",

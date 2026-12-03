@@ -133,8 +133,9 @@ Main → ViewControl.onSearch()
 | 檔案 | 說明 |
 | :--- | :--- |
 | `SemanticAnalyzer` | **（Stage 4 新增）** 語意分析器：N-gram 萃取、跨網域驗證、延伸詞評分 |
-| `SearchKeywordCommand` | **（Stage 4 重構）** 流程控制核心：兩階段搜尋、拆字擦邊、延伸詞擴充、舊網頁重新計分 |
-| `KeywordCategory` / `Keyword` | 關鍵字類別與權重；Stage 4 新增延伸詞（EXTENDED）類別、核心詞權重調高為 10 |
+| `SearchKeywordCommand` | **（Stage 4 重構）** 流程控制核心：拆字擦邊、語意擴展、依序往下找（電影 → 紀錄片 → 電影周邊）、結果分類與排列 |
+| `ResultType` | **（Stage 4 新增）** 結果類別與排列順序：電影 > 相關紀錄片 > 電影周邊 > 影片 > 其他相關 |
+| `KeywordCategory` / `Keyword` | 關鍵字類別與權重；Stage 4 新增延伸詞、拆字、電影作品與角色、電影周邊類別，核心詞權重調高為 10 |
 | `KeywordDictionary` | 各類別的電影相關關鍵字 |
 | `QueryProcessor` | 查詢拆字、查字典、組出實際送給 API 的搜尋字串 |
 | `TermMatcher` | 最長匹配計數與斷詞 |

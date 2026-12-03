@@ -229,6 +229,12 @@ public class Stage4Test {
         check("紀錄片：只提到紅酒杯不算", SearchKeywordCommand.isDocumentaryAbout(docWine, cup), false);
         check("紀錄片：名字有紀錄片的商品不算", SearchKeywordCommand.isDocumentaryAbout(merchDoc, cup), false);
         check("商品頁：標題有比價", SearchKeywordCommand.isProductPage(merchCup.getRoot()), true);
+        check("商品頁：標題有尺寸", SearchKeywordCommand.isProductPage(
+                new Node("電競滑鼠墊電影武士劍- 31.5 x 11.8 高清印刷桌墊", "https://p.example/1", "")), true);
+        check("商品頁：標題有容量", SearchKeywordCommand.isProductPage(
+                new Node("陶瓷塗層保冰杯 887ml", "https://p.example/2", "")), true);
+        check("不是商品頁：70mm IMAX 放映", SearchKeywordCommand.isProductPage(
+                new Node("《沙丘》70mm IMAX 場次", "https://p.example/3", "")), false);
         // 結果分類與排列：電影 > 紀錄片 > 電影周邊 > 影片 > 其他相關
         Map<String, KeywordCategory> tc = new LinkedHashMap<>(new KeywordDictionary().entries());
         tc.put("杯子", KeywordCategory.QUERY);

@@ -1,4 +1,5 @@
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -565,10 +566,18 @@ public class SearchKeywordCommand extends AbstractCommand {
             "官方授權", "購買", "團購", "預購"
     };
 
-    /** 這個網頁是不是商品頁：正文有 3 個以上購物詞，或標題/摘要有明顯的商品詞 */
+    /**
+     * 標題常見的商品寫法：尺寸（31.5 x 11.8、60x34cm）、容量／長度單位（887ml、30oz、80公分）、印刷／防水等規格。
+     * 不收 mm，避免「70mm IMAX 場次」這種電影放映格式被當成商品。
+     */
+    private static final Pattern PRODUCT_TITLE_PATTERN = Pattern.compile(
+            "(?i)\\d+(\\.\\d+)?\\s*[x×*]\\s*\\d+|\\d+(\\.\\d+)?\\s*(cm|公分|ml|oz|吋)(?![a-z])|印刷|防水|加厚|超大號");
+
+    /** 這個網頁是不是商品頁：正文有 3 個以上購物詞，或標題/摘要有明顯的商品詞或規格寫法 */
     static boolean isProductPage(Node root) {
         String head = root.getTitle() + " " + root.getSnippet();
         if (Arrays.stream(PRODUCT_TITLE_WORDS).anyMatch(head::contains)) return true;
+        if (PRODUCT_TITLE_PATTERN.matcher(root.getTitle()).find()) return true;
         return looksLikeShoppingPage(head + " " + root.getBody());
     }
 
