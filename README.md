@@ -174,7 +174,7 @@
 ### Development Tools
 - Visual Studio Code
 - JDK 21：Stage 3 之後直接用 `javac` 編譯、`run.sh` 執行，不需要任何外部套件
-- Apache Maven：只用於 Stage 1～2 的初版（根目錄的 `pom.xml`）
+- Apache Maven：只用於 Stage 1～2 的初版（`Stage 1-2/pom.xml`）
 
 ### Core Technologies
 - Search API：取得網路搜尋結果及候選網頁網址。
