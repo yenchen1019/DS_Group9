@@ -1,16 +1,23 @@
-# Stage 4：語意分析與擴展搜尋（Semantic Analysis & Query Expansion）
+# Stage 5：前端介面與搜尋服務（Web Interface & Search Service）
 
-本專案是以純 Java 開發的電影搜尋引擎，延續 **Stage 3：改善 Google 搜尋排名**，並加入 **Stage 4：語意分析與擴展搜尋**。
+本專案延續 **Stage 4：語意分析與擴展搜尋**，在 Stage 5 加入 React/Vite 網頁介面及 Java HTTP 搜尋服務，讓使用者可以透過瀏覽器輸入電影相關關鍵字並查看前 3 筆搜尋結果。
 
-系統除了透過搜尋 API 動態取得候選網頁外，還會：
+Stage 5 包含：
+
+- **電影搜尋網頁**：以 React 建立標題、搜尋框、載入狀態、錯誤提示與搜尋結果列表。
+- **搜尋 API**：Java `WebServer` 提供 `GET /api/search?q=關鍵字`，回傳 JSON 搜尋結果。
+- **靜態網站服務**：由 Java HTTP Server 讀取 Vite 建置的 `web-dist/` 檔案。
+- **完整 Stage 4 引擎**：保留語意分析、查詢擴展、拆字擦邊、周邊模式與重新計分流程。
+
+Stage 5 會沿用下列搜尋引擎能力：
 
 - **拆字擦邊**：把不在字典裡的查詢詞拆成單一中文字加入計分（例如「桌墊」→ 桌 / 墊），冷門詞也能找到相關網頁；「的、有」等虛字不拆。
 - **語意擴展**：從第一輪結果中找出延伸關鍵字，再做第二輪搜尋。
 - **跨網域驗證**：延伸詞必須出現在 2 個以上不同網域，避免單一網站的專有名詞或殘破字混進來。
-- **相關結果太少時補搜**：含完整查詢詞的網站少於 5 個時（例如「吸管」），補搜相關紀錄片與電影周邊，取代只沾到單字的無關結果（吸血鬼、吸毒人生）。
-- **電影周邊模式**：查詢跟電影無關、結果大多是商品頁時（例如「杯子」「桌墊」），自動改找這個東西的紀錄片（例如陶藝家製作杯子的紀錄片，最多 3 部排在最前面）和電影周邊商品（鋼鐵人桌墊、哈利波特滑鼠墊）。
+- **相關結果太少時補搜**：含完整查詢詞的網站少於 5 個時（例如「吸管」），補搜相關紀錄片與電影周邊。
+- **電影周邊模式**：查詢跟電影無關、結果大多是商品頁時，自動改找相關紀錄片及電影周邊商品。
 
-## 🚀 執行方式
+## 💻 命令列執行方式
 
 需要 Java 21 以上，不需要任何外部套件。
 
@@ -44,6 +51,39 @@ java -cp out Main 狗
 | `--config 路徑` | 設定檔位置 | `config.properties` |
 | `--quiet` | 不顯示處理過程 | 關閉 |
 | `--no-expand` | 不做語意分析與第二次搜尋，每次查詢只用 1 次搜尋 API 額度（展示、大量測試時省額度） | 關閉 |
+
+## 🌐 網頁介面執行方式
+
+需要 Java 21 以上及 Node.js/npm。
+
+```bash
+./run.sh web 8080
+```
+
+啟動後開啟：
+
+- 網頁：http://localhost:8080
+- 搜尋 API：http://localhost:8080/api/search?q=吸管
+
+`./run.sh web` 會先執行 `npm run build`，把 React/Vite 原始碼建置到 `web-dist/`，再啟動 Java HTTP Server。未指定埠號時預設使用 `8080`。
+
+### 搜尋 API 回傳格式
+
+```json
+{
+  "rawQuery": "吸管",
+  "searchQuery": "吸管",
+  "secondQuery": "",
+  "notice": "",
+  "source": "GOOGLE",
+  "candidateCount": 10,
+  "elapsedMillis": 1234,
+  "keywords": [],
+  "results": []
+}
+```
+
+前端預設只顯示 API 回傳的前 3 筆結果。
 
 ## ⚙️ 設定搜尋 API
 
@@ -134,6 +174,10 @@ Main → ViewControl.onSearch()
 
 | 檔案 | 說明 |
 | :--- | :--- |
+| `WebServer` | **（Stage 5 新增）** Java HTTP Server：提供靜態網頁及 `/api/search` 搜尋 API |
+| `web/src/main.jsx` | **（Stage 5 新增）** React 電影搜尋介面 |
+| `web/src/styles.css` | **（Stage 5 新增）** 網頁版型與視覺樣式 |
+| `vite.config.js` / `package.json` | React/Vite 建置設定，輸出至 `web-dist/` |
 | `SemanticAnalyzer` | **（Stage 4 新增）** 語意分析器：N-gram 萃取、跨網域驗證、延伸詞評分 |
 | `SearchKeywordCommand` | **（Stage 4 重構）** 流程控制核心：兩階段搜尋、拆字擦邊、延伸詞擴充、舊網頁重新計分 |
 | `KeywordCategory` / `Keyword` | 關鍵字類別與權重；Stage 4 新增延伸詞（EXTENDED）類別、核心詞權重調高為 10 |
