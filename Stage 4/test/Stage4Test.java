@@ -49,6 +49,8 @@ public class Stage4Test {
         pages.put("/movie/cast", page("演員", "主演名單"));
         pages.put("/pet", page("養狗須知", "狗 狗 狗 飼料與疫苗"));
         pages.put("/short", page("狗", "這是一部關於狗的電影介紹頁面，內容完全正常。"));
+        pages.put("/shop1", page("加大桌墊", "桌墊 售價 299 元，免運，加入購物車，現貨供應"));
+        pages.put("/shop2", page("滑鼠桌墊", "桌墊 特價 199 元，運費另計，宅配到府，商品規格"));
         pages.put("/blank", "<html><head></head><body><div id=\"app\"></div></body></html>");
 
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -99,6 +101,20 @@ public class Stage4Test {
             SearchOptions filtered = new SearchOptions();
             filtered.filter = "導演";
             check("篩選條件", ViewControl.getInstance().onSearch("狗", filtered, null).ranked().size(), 1);
+
+            // 周邊模式 + 第二次搜尋失敗：結果都是購物頁面 → 切到周邊模式；
+            // 在送出第二次搜尋前刪掉 seeds 檔，讓第二次搜尋失敗，應保留第一次的結果
+            Files.writeString(seeds, base + "/shop1 | 加大桌墊 | 桌墊\n" + base + "/shop2 | 滑鼠桌墊 | 桌墊\n");
+            boolean[] merchMode = {false};
+            SearchResult r3 = ViewControl.getInstance().onSearch("桌墊", new SearchOptions(), msg -> {
+                if (msg.contains("【周邊模式】")) {
+                    merchMode[0] = true;
+                    try { Files.deleteIfExists(seeds); } catch (Exception ignored) { }
+                }
+            });
+            check("周邊模式：購物頁面為主時切換", merchMode[0], true);
+            check("第二次搜尋失敗時保留第一次結果", r3.ranked().size(), 2);
+            check("第二次搜尋失敗時顯示提醒", r3.notice() != null && r3.notice().contains("第二次搜尋失敗"), true);
         } finally {
             server.stop(0);
         }

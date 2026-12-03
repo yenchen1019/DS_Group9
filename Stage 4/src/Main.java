@@ -21,23 +21,29 @@ public class Main {
         SearchOptions options = new SearchOptions();
         String configPath = "config.properties";
         StringBuilder query = new StringBuilder();
-        for (int i = 0; i < args.length; i++) {
-            switch (args[i]) {
-                case "--limit": options.limit = Integer.parseInt(args[++i]); break;
-                case "--children": options.maxChildren = Integer.parseInt(args[++i]); break;
-                case "--depth": options.depth = Integer.parseInt(args[++i]); break;
-                case "--top": options.top = Integer.parseInt(args[++i]); break;
-                case "--timeout": options.timeoutSeconds = Integer.parseInt(args[++i]); break;
-                case "--filter": options.filter = args[++i]; break;
-                case "--config": configPath = args[++i]; break;
-                case "--tree": showTree = true; break;
-                case "--quiet": verbose = false; break;
-                case "--no-expand": options.expand = false; break;
-                case "-h": case "--help": printHelp(); return;
-                default:
-                    if (query.length() > 0) query.append(' ');
-                    query.append(args[i]);
+        try {
+            for (int i = 0; i < args.length; i++) {
+                switch (args[i]) {
+                    case "--limit": options.limit = intArg(args, ++i, "--limit"); break;
+                    case "--children": options.maxChildren = intArg(args, ++i, "--children"); break;
+                    case "--depth": options.depth = intArg(args, ++i, "--depth"); break;
+                    case "--top": options.top = intArg(args, ++i, "--top"); break;
+                    case "--timeout": options.timeoutSeconds = intArg(args, ++i, "--timeout"); break;
+                    case "--filter": options.filter = textArg(args, ++i, "--filter"); break;
+                    case "--config": configPath = textArg(args, ++i, "--config"); break;
+                    case "--tree": showTree = true; break;
+                    case "--quiet": verbose = false; break;
+                    case "--no-expand": options.expand = false; break;
+                    case "-h": case "--help": printHelp(); return;
+                    default:
+                        if (args[i].startsWith("--")) throw new IllegalArgumentException("沒有這個選項：" + args[i]);
+                        if (query.length() > 0) query.append(' ');
+                        query.append(args[i]);
+                }
             }
+        } catch (IllegalArgumentException e) {
+            System.out.println("參數錯誤：" + e.getMessage() + "（輸入 --help 看所有選項）");
+            System.exit(2);
         }
 
         AppConfig cfg = new AppConfig(Paths.get(configPath));
@@ -72,7 +78,9 @@ public class Main {
     private static void print(SearchResult r) {
         String line = "─".repeat(78);
         System.out.println(line);
-        System.out.println("查詢：" + r.rawQuery() + "    實際搜尋：" + r.searchQuery());
+        System.out.println("查詢：" + r.rawQuery() + "    實際搜尋：" + r.searchQuery()
+                + (r.secondQuery() == null ? "" : " → " + r.secondQuery()));
+        if (r.notice() != null) System.out.println("⚠ " + r.notice());
         StringBuilder kw = new StringBuilder();
         for (Keyword k : r.keywords()) {
             if (kw.length() > 0) kw.append("、");
@@ -104,6 +112,24 @@ public class Main {
             rank++;
         }
         if (r.ranked().isEmpty()) System.out.println("沒有符合的結果。");
+    }
+
+    /** 讀取選項後面的正整數，例如 --limit 20 */
+    private static int intArg(String[] args, int i, String name) {
+        String v = textArg(args, i, name);
+        try {
+            int n = Integer.parseInt(v);
+            if (n < 0) throw new NumberFormatException();
+            return n;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(name + " 後面要接正整數，例如 " + name + " 10（收到「" + v + "」）");
+        }
+    }
+
+    /** 讀取選項後面的文字，例如 --filter 動畫 */
+    private static String textArg(String[] args, int i, String name) {
+        if (i >= args.length) throw new IllegalArgumentException(name + " 後面要接一個值");
+        return args[i];
     }
 
     private static String trim(double d) {

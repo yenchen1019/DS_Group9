@@ -22,6 +22,8 @@ public class SearchKeywordCommand extends AbstractCommand {
 
     private SearchResult result;
     private Exception error;
+    private String secondQuery;   // 第二次搜尋送出的字串（顯示用），沒有第二次搜尋時為 null
+    private String notice;        // 要提醒使用者的訊息（例如第二次搜尋失敗）
 
     public SearchKeywordCommand(String rawQuery, List<Keyword> keywords, SearchOptions options,
                                 KeywordDictionary dictionary, QueryProcessor queryProcessor,
@@ -89,53 +91,65 @@ public class SearchKeywordCommand extends AbstractCommand {
             // ================== 第 2 階段：語意分析與擴展搜尋 ==================
             List<Tree> secondPassTrees = new ArrayList<>();
             
-            if (!options.expand) {
-                log.accept("【語意分析】已關閉擴展搜尋（--no-expand），只用第一次搜尋的結果。");
-            } else if (isMerchMode(firstPassRanked, keywords)) {
-                // 【周邊模式】初次結果大多是購物頁面 → 使用者在找商品，改找「電影周邊」版本的商品
-                String merchQuery = queryProcessor.normalize(rawQuery) + " 電影周邊";
-                log.accept("【周邊模式】初次結果多為購物頁面，改找電影周邊商品：送出搜尋「" + merchQuery + "」");
-                secondPassTrees = performSearchPass(merchQuery, initialMatcher, initialCategories,
-                        seenUrlKeys(firstPassTrees));
-                offsetOriginalRanks(firstPassTrees, secondPassTrees);
-            } else if (!firstPassRanked.isEmpty()) {
-                log.accept("【語意分析】開始從初步結果擷取延伸關鍵字...");
-                List<String> extendedTerms = SemanticAnalyzer.extractExtendedKeywords(firstPassRanked, keywords, 2);
-
-                if (!extendedTerms.isEmpty()) {
-                    log.accept("【語意分析】發現延伸關鍵字：" + String.join(", ", extendedTerms) + "，啟動擴展搜尋...");
-                    
-                    List<Keyword> combinedKeywords = new ArrayList<>(keywords);
-                    Map<String, KeywordCategory> extendedCategories = new LinkedHashMap<>(initialCategories);
-                    
-                    for (String term : extendedTerms) {
-                        combinedKeywords.add(new Keyword(term, KeywordCategory.EXTENDED, 0));
-                        extendedCategories.putIfAbsent(term, KeywordCategory.EXTENDED);
-                    }
-                    
-                    TermMatcher extendedMatcher = new TermMatcher(extendedCategories.keySet());
-                    String extendedQuery = searchQuery + " " + String.join(" ", extendedTerms);
-                    log.accept("【擴展搜尋】送出搜尋：「" + extendedQuery + "」");
-                    
-                    secondPassTrees = performSearchPass(extendedQuery, extendedMatcher, extendedCategories,
+            // 第二次搜尋失敗（API 額度用完、網路不穩…）時保留第一次的結果，不讓整個搜尋失敗
+            try {
+                if (!options.expand) {
+                    log.accept("【語意分析】已關閉擴展搜尋（--no-expand），只用第一次搜尋的結果。");
+                } else if (isMerchMode(firstPassRanked, keywords)) {
+                    // 【周邊模式】初次結果大多是購物頁面 → 使用者在找商品，改找「電影周邊」版本的商品
+                    String merchQuery = queryProcessor.normalize(rawQuery) + " 電影周邊";
+                    log.accept("【周邊模式】初次結果多為購物頁面，改找電影周邊商品：送出搜尋「" + merchQuery + "」");
+                    secondPassTrees = performSearchPass(merchQuery, initialMatcher, initialCategories,
                             seenUrlKeys(firstPassTrees));
+                    secondQuery = "周邊搜尋「" + merchQuery + "」";
                     offsetOriginalRanks(firstPassTrees, secondPassTrees);
+                } else if (!firstPassRanked.isEmpty()) {
+                    log.accept("【語意分析】開始從初步結果擷取延伸關鍵字...");
+                    List<String> extendedTerms = SemanticAnalyzer.extractExtendedKeywords(firstPassRanked, keywords, 2);
+
+                    if (!extendedTerms.isEmpty()) {
+                        log.accept("【語意分析】發現延伸關鍵字：" + String.join(", ", extendedTerms) + "，啟動擴展搜尋...");
                     
-                    // 更新第一次網頁的分數
-                    for(Tree t : firstPassTrees) {
-                         for (Node n : t.toList()) {
-                             n.buildKeywords(extendedMatcher, extendedCategories);
-                         }
-                         t.computeScore();
+                        List<Keyword> combinedKeywords = new ArrayList<>(keywords);
+                        Map<String, KeywordCategory> extendedCategories = new LinkedHashMap<>(initialCategories);
+                    
+                        for (String term : extendedTerms) {
+                            combinedKeywords.add(new Keyword(term, KeywordCategory.EXTENDED, 0));
+                            extendedCategories.putIfAbsent(term, KeywordCategory.EXTENDED);
+                        }
+                    
+                        TermMatcher extendedMatcher = new TermMatcher(extendedCategories.keySet());
+                        String extendedQuery = searchQuery + " " + String.join(" ", extendedTerms);
+                        log.accept("【擴展搜尋】送出搜尋：「" + extendedQuery + "」");
+                    
+                        secondPassTrees = performSearchPass(extendedQuery, extendedMatcher, extendedCategories,
+                                seenUrlKeys(firstPassTrees));
+                        secondQuery = "擴展搜尋「" + extendedQuery + "」";
+                        offsetOriginalRanks(firstPassTrees, secondPassTrees);
+                    
+                        // 更新第一次網頁的分數
+                        for(Tree t : firstPassTrees) {
+                             for (Node n : t.toList()) {
+                                 n.buildKeywords(extendedMatcher, extendedCategories);
+                             }
+                             t.computeScore();
+                        }
+                    
+                        keywords.clear();
+                        keywords.addAll(combinedKeywords);
+                    } else {
+                        log.accept("【語意分析】未發現足夠的延伸關鍵字，保持原結果。");
                     }
-                    
-                    keywords.clear();
-                    keywords.addAll(combinedKeywords);
-                } else {
-                    log.accept("【語意分析】未發現足夠的延伸關鍵字，保持原結果。");
                 }
+            } catch (InterruptedException e) {
+                throw e;
+            } catch (Exception e) {
+                secondPassTrees = new ArrayList<>();
+                secondQuery = null;
+                notice = "第二次搜尋失敗（" + e.getMessage() + "），只顯示第一次搜尋的結果";
+                log.accept(notice);
             }
-            
+
             // ================== 最終統整與排序 ==================
             boManager.clear();
             
@@ -149,8 +163,9 @@ public class SearchKeywordCommand extends AbstractCommand {
             List<Tree> finalRanked = dedupeByTitle(ranker.rank(boManager.getBo()));
             List<Tree> filtered = ranker.filter(finalRanked, options.filter);
             
-            result = new SearchResult(rawQuery, searchQuery, keywords, api.describe(), 
-                    boManager.getBo().size(), ranker.topN(filtered, options.top), 
+            // 候選網站數用「去掉重複標題之後」的數量，才會和畫面列出的網站對得上
+            result = new SearchResult(rawQuery, searchQuery, secondQuery, notice, keywords, api.describe(),
+                    finalRanked.size(), ranker.topN(filtered, options.top),
                     System.currentTimeMillis() - startTime);
 
         } catch (InterruptedException e) {
@@ -274,7 +289,7 @@ public class SearchKeywordCommand extends AbstractCommand {
             for (Node child : next) {
                 jobs.add(CompletableFuture.runAsync(() -> child.fetch(handler, urlFilter), pagePool));
             }
-            CompletableFuture.allOf(jobs.toArray(new CompletableFuture[0])).join();
+            CompletableFuture.allOf(jobs.toArray(new CompletableFuture<?>[0])).join();
             level = next;
         }
         

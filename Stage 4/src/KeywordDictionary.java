@@ -10,7 +10,7 @@ public class KeywordDictionary {
         loadDefaults();
     }
 
-    public void loadDefaults() {
+    public final void loadDefaults() {
         put(KeywordCategory.CORE, "電影", "上映", "導演", "主演", "片長", "預告", "電影院");
         put(KeywordCategory.GENRE, "動作", "愛情", "喜劇", "恐怖", "科幻", "懸疑", "動畫", "紀錄片");
         put(KeywordCategory.TECH, "IMAX", "3D", "4D", "VR 演唱會", "Dolby Cinema");

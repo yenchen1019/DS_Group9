@@ -4,6 +4,8 @@ import java.util.List;
 public record SearchResult(
         String rawQuery,
         String searchQuery,
+        String secondQuery,     // 第二次搜尋（擴展或周邊），沒有時為 null
+        String notice,          // 提醒訊息（例如第二次搜尋失敗），沒有時為 null
         List<Keyword> keywords,
         String source,
         int candidateCount,
