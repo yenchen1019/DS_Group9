@@ -51,6 +51,8 @@ public class Stage4Test {
         pages.put("/short", page("狗", "這是一部關於狗的電影介紹頁面，內容完全正常。"));
         pages.put("/shop1", page("加大桌墊", "桌墊 售價 299 元，免運，加入購物車，現貨供應"));
         pages.put("/shop2", page("滑鼠桌墊", "桌墊 特價 199 元，運費另計，宅配到府，商品規格"));
+        for (int i = 1; i <= 5; i++) pages.put("/dog" + i, page("狗電影" + i, "一部關於狗的電影，導演拍攝了很多狗"));
+        pages.put("/yu", page("郁方", "郁方 主演的電影作品"));
         pages.put("/blank", "<html><head></head><body><div id=\"app\"></div></body></html>");
 
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -101,6 +103,24 @@ public class Stage4Test {
             SearchOptions filtered = new SearchOptions();
             filtered.filter = "導演";
             check("篩選條件", ViewControl.getInstance().onSearch("狗", filtered, null).ranked().size(), 1);
+
+            // 補充搜尋：相關網站少於 5 個才補搜；人名只補搜紀錄片、不補搜電影周邊
+            List<String> logs = new ArrayList<>();
+            ViewControl.getInstance().onSearch("狗", new SearchOptions(), logs::add);
+            check("補充搜尋：相關網站少於 5 個時補搜", logs.stream().anyMatch(m -> m.contains("【補充搜尋】")), true);
+
+            StringBuilder dogSeeds = new StringBuilder();
+            for (int i = 1; i <= 5; i++) dogSeeds.append(base).append("/dog").append(i).append(" | 狗電影").append(i).append(" | 狗\n");
+            Files.writeString(seeds, dogSeeds.toString());
+            logs.clear();
+            ViewControl.getInstance().onSearch("狗", new SearchOptions(), logs::add);
+            check("補充搜尋：相關網站夠多時不補搜", logs.stream().anyMatch(m -> m.contains("【補充搜尋】")), false);
+
+            Files.writeString(seeds, base + "/yu | 郁方 | 郁方 主演\n");
+            logs.clear();
+            ViewControl.getInstance().onSearch("郁方", new SearchOptions(), logs::add);
+            check("補充搜尋：人名會補搜紀錄片", logs.stream().anyMatch(m -> m.contains("【紀錄片搜尋】")), true);
+            check("補充搜尋：人名不補搜電影周邊", logs.stream().anyMatch(m -> m.contains("【周邊搜尋】")), false);
 
             // 周邊模式 + 第二次搜尋失敗：結果都是購物頁面 → 切到周邊模式；
             // 在送出第二次搜尋前刪掉 seeds 檔，讓第二次搜尋失敗，應保留第一次的結果
@@ -193,9 +213,11 @@ public class Stage4Test {
         check("紀錄片：只提到紅酒杯不算", SearchKeywordCommand.isDocumentaryAbout(docWine, cup), false);
         check("紀錄片：名字有紀錄片的商品不算", SearchKeywordCommand.isDocumentaryAbout(merchDoc, cup), false);
         check("商品頁：標題有比價", SearchKeywordCommand.isProductPage(merchCup.getRoot()), true);
-        List<Tree> pinned = SearchKeywordCommand.pinDocumentaries(List.of(merchCup, merchDoc, docWine, docCup), cup, 3);
+        List<Tree> pinned = SearchKeywordCommand.pinDocumentaries(List.of(merchCup, merchDoc, docWine, docCup), cup, 3, 0);
         check("紀錄片排到最前面", pinned.get(0), docCup);
         check("其餘維持原本順序", pinned.subList(1, 4), List.of(merchCup, merchDoc, docWine));
+        check("分數太低的紀錄片不排到最前面",
+                SearchKeywordCommand.pinDocumentaries(List.of(merchCup, docCup), cup, 3, 50), List.of(merchCup, docCup));
 
         // 語意分析只看標題/摘要有完整查詢詞的網頁
         Tree straw1 = new Tree(new Node("救命吸管", "https://s.example/1", "露營必備"), uf);

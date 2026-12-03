@@ -31,6 +31,8 @@ public class SearchKeywordCommand extends AbstractCommand {
 
     /** 周邊模式下，最多把幾部相關紀錄片排在最前面 */
     private static final int MAX_PINNED_DOCUMENTARIES = 3;
+    /** 紀錄片至少要有這個分數才排到最前面（擋掉只有 hashtag、讀不到內容的短影音頁） */
+    private static final double MIN_PINNED_DOCUMENTARY_SCORE = 50;
 
     public SearchKeywordCommand(String rawQuery, List<Keyword> keywords, SearchOptions options,
                                 KeywordDictionary dictionary, QueryProcessor queryProcessor,
@@ -70,6 +72,8 @@ public class SearchKeywordCommand extends AbstractCommand {
             // 擦邊過濾用的詞：要在 keywords 加入單字/延伸詞「之前」先算好
             List<String> relatedTerms = borderlineTerms(keywords);
             // 使用者輸入、不在字典裡的完整查詢詞（例如「杯子」），用來判斷紀錄片是不是在講這個東西
+            // 查詢像人名（郁方）時，補充搜尋只找紀錄片、不找「電影周邊」；要在 keywords 加入拆字之前判斷
+            boolean personQuery = QueryProcessor.looksLikePersonName(keywords);
             List<String> queryWords = keywords.stream()
                     .filter(k -> k.getCategory() == KeywordCategory.QUERY)
                     .map(k -> k.getName().toLowerCase(Locale.ROOT)).collect(Collectors.toList());
@@ -115,7 +119,7 @@ public class SearchKeywordCommand extends AbstractCommand {
                     // 改找「這個東西的紀錄片」（例如製作杯子的紀錄片）與「電影周邊」版本的商品
                     log.accept("【周邊模式】初次結果多為購物頁面，改找相關紀錄片與電影周邊商品");
                     searchDocumentariesAndMerch(base, scoringMatcher, scoringCategories,
-                            firstPassTrees, secondPassTrees, searched);
+                            firstPassTrees, secondPassTrees, searched, !personQuery);
                 } else if (!firstPassRanked.isEmpty()) {
                     log.accept("【語意分析】開始從初步結果擷取延伸關鍵字...");
                     List<String> extendedTerms = SemanticAnalyzer.extractExtendedKeywords(
@@ -158,9 +162,10 @@ public class SearchKeywordCommand extends AbstractCommand {
                     // 填補之後被拿掉的無關結果（吸血鬼、吸毒人生）的位置
                     int related = countRelated(firstPassTrees, secondPassTrees, relatedTerms, queryWords);
                     if (!queryWords.isEmpty() && related < MIN_RELATED_SITES) {
-                        log.accept("【補充搜尋】和「" + base + "」相關的網站只有 " + related + " 個，補搜相關紀錄片與電影周邊");
+                        log.accept("【補充搜尋】和「" + base + "」相關的網站只有 " + related + " 個，補搜相關紀錄片"
+                                + (personQuery ? "" : "與電影周邊"));
                         searchDocumentariesAndMerch(base, scoringMatcher, scoringCategories,
-                                firstPassTrees, secondPassTrees, searched);
+                                firstPassTrees, secondPassTrees, searched, !personQuery);
                     }
                 }
             } catch (InterruptedException e) {
@@ -188,7 +193,9 @@ public class SearchKeywordCommand extends AbstractCommand {
             } else {
                 finalRanked = onlyRelated;
             }
-            if (merchMode) finalRanked = pinDocumentaries(finalRanked, queryWords, MAX_PINNED_DOCUMENTARIES);
+            if (merchMode) {
+                finalRanked = pinDocumentaries(finalRanked, queryWords, MAX_PINNED_DOCUMENTARIES, MIN_PINNED_DOCUMENTARY_SCORE);
+            }
             List<Tree> filtered = ranker.filter(finalRanked, options.filter);
             
             // 候選網站數用「去掉重複標題之後」的數量，才會和畫面列出的網站對得上
@@ -401,12 +408,13 @@ public class SearchKeywordCommand extends AbstractCommand {
     }
 
     /**
-     * 搜尋「查詢 紀錄片」與「查詢 電影周邊」，結果加進 secondPassTrees，並讓最後的排序把相關紀錄片排在最前面。
+     * 搜尋「查詢 紀錄片」與「查詢 電影周邊」（includeMerch 為 false 時只找紀錄片，例如人名查詢），
+     * 結果加進 secondPassTrees，並讓最後的排序把相關紀錄片排在最前面。
      * 紀錄片搜尋失敗只提醒、繼續找周邊；周邊搜尋失敗則把例外往外丟，由外層保留已取得的結果。
      */
     private void searchDocumentariesAndMerch(String base, TermMatcher matcher, Map<String, KeywordCategory> categories,
                                              List<Tree> firstPassTrees, List<Tree> secondPassTrees,
-                                             List<String> searched) throws Exception {
+                                             List<String> searched, boolean includeMerch) throws Exception {
         merchMode = true;
         String docQuery = base + " 紀錄片";
         log.accept("【紀錄片搜尋】送出搜尋：「" + docQuery + "」");
@@ -423,6 +431,7 @@ public class SearchKeywordCommand extends AbstractCommand {
         } catch (Exception e) {
             addNotice("紀錄片搜尋失敗（" + e.getMessage() + "）");
         }
+        if (!includeMerch) return;
 
         String merchQuery = base + " 電影周邊";
         log.accept("【周邊搜尋】送出搜尋：「" + merchQuery + "」");
@@ -462,11 +471,11 @@ public class SearchKeywordCommand extends AbstractCommand {
         return about && documentary && !isProductPage(root);
     }
 
-    /** 把相關紀錄片（最多 max 個）移到最前面，其餘維持原本的分數排序 */
-    static List<Tree> pinDocumentaries(List<Tree> ranked, List<String> queryWords, int max) {
+    /** 把相關紀錄片（最多 max 個、分數至少 minScore）移到最前面，其餘維持原本的分數排序 */
+    static List<Tree> pinDocumentaries(List<Tree> ranked, List<String> queryWords, int max, double minScore) {
         List<Tree> docs = new ArrayList<>(), rest = new ArrayList<>();
         for (Tree t : ranked) {
-            if (docs.size() < max && isDocumentaryAbout(t, queryWords)) {
+            if (docs.size() < max && Ranker.adjustedScore(t) >= minScore && isDocumentaryAbout(t, queryWords)) {
                 t.setDocumentary(true);
                 docs.add(t);
             } else {

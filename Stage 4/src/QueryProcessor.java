@@ -78,7 +78,7 @@ public class QueryProcessor {
      * 以常見姓氏開頭的 2～4 個中文字（郁方、周冬雨），或英文姓名（Tom Hanks）。
      * 「桌墊」第一個字不是姓氏，就不會被誤判成人名而補上「電影作品 主演」。
      */
-    private static boolean looksLikePersonName(List<Keyword> keywords) {
+    static boolean looksLikePersonName(List<Keyword> keywords) {
         if (keywords.size() != 1) return false;
         Keyword k = keywords.get(0);
         if (k.getCategory() != KeywordCategory.QUERY) return false;
