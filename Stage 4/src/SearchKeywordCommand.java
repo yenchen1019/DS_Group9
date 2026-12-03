@@ -78,7 +78,7 @@ public class SearchKeywordCommand extends AbstractCommand {
             boolean personQuery = QueryProcessor.looksLikePersonName(keywords);
             List<String> queryWords = keywords.stream()
                     .filter(k -> k.getCategory() == KeywordCategory.QUERY)
-                    .map(k -> k.getName().toLowerCase(Locale.ROOT)).collect(Collectors.toList());
+                    .map(k -> k.getName().toLowerCase(Locale.ROOT)).collect(Collectors.toCollection(ArrayList::new));
 
             for (String single : charsToSplit(keywords)) {
                 initialCategories.putIfAbsent(single, KeywordCategory.SPLIT);
@@ -92,6 +92,33 @@ public class SearchKeywordCommand extends AbstractCommand {
 
             // 執行第一次搜尋並取得候選網頁
             List<Tree> firstPassTrees = performSearchPass(searchQuery, initialMatcher, initialCategories, new HashSet<>());
+
+            // 【相近寫法】結果完全沒有查詢詞時（打錯字、片假名／平假名不同），搜尋引擎多半已經自動修正。
+            // 從結果標題找最接近的寫法（ジイカワ → ちいかわ），之後的過濾、計分與搜尋都改用它
+            String searchBase = queryProcessor.normalize(rawQuery);
+            if (!queryWords.isEmpty() && firstPassTrees.stream().noneMatch(t -> containsQueryWord(t, queryWords))) {
+                String alias = null;
+                for (String w : List.copyOf(queryWords)) {
+                    alias = findSimilarSpelling(firstPassTrees, w);
+                    if (alias != null) {
+                        addNotice("找不到「" + w + "」，改用相近的寫法「" + alias + "」");
+                        break;
+                    }
+                }
+                if (alias != null) {
+                    String low = alias.toLowerCase(Locale.ROOT);
+                    queryWords.add(low);
+                    relatedTerms.add(low);
+                    initialCategories.put(alias, KeywordCategory.QUERY);
+                    keywords.add(new Keyword(alias, KeywordCategory.QUERY, 0));
+                    initialMatcher = new TermMatcher(initialCategories.keySet());
+                    for (Tree t : firstPassTrees) {
+                        for (Node n : t.toList()) n.buildKeywords(initialMatcher, initialCategories);
+                        t.computeScore();
+                    }
+                    searchBase = alias;
+                }
+            }
             
             // 【關鍵修改 2：寬鬆的擦邊過濾】只要命中任何一個字元就保留
             for (Tree t : firstPassTrees) {
@@ -110,7 +137,7 @@ public class SearchKeywordCommand extends AbstractCommand {
             List<String> searched = new ArrayList<>();      // 第二次之後送出的搜尋（顯示用）
             TermMatcher scoringMatcher = initialMatcher;     // 補充搜尋要用和其他網頁相同的計分字典
             Map<String, KeywordCategory> scoringCategories = initialCategories;
-            String base = queryProcessor.normalize(rawQuery);
+            String base = searchBase;   // 往下找（紀錄片、周邊、擴大搜尋）用的查詢；有相近寫法時用相近寫法
 
             // 第二次之後的搜尋失敗（API 額度用完、網路不穩…）時保留已取得的結果，不讓整個搜尋失敗
             if (!options.expand) {
@@ -454,6 +481,80 @@ public class SearchKeywordCommand extends AbstractCommand {
             if (queryWords.stream().anyMatch(text::contains)) return true;
         }
         return false;
+    }
+
+    /**
+     * 在結果的標題與摘要裡找和查詢詞最接近的寫法（片假名、平假名視為相同，大小寫不分）：
+     * 長度相近、編輯距離（差幾個字）在 1 以內（5 字以上可差 2），而且出現在至少 2 個網站。
+     * 例如「ジイカワ」→「ちいかわ」（只差一個字）、「チイカワ」→「ちいかわ」（只差片假名／平假名）、
+     * 「chiikwa」→「chiikawa」。找不到回傳 null。
+     */
+    static String findSimilarSpelling(List<Tree> trees, String queryWord) {
+        String q = foldKana(queryWord.toLowerCase(Locale.ROOT));
+        int len = q.codePointCount(0, q.length());
+        if (len < 2 || len != q.length()) return null;          // 太短、或含罕用字（surrogate）時不猜
+        int maxDist = len <= 4 ? 1 : 2;
+        Map<String, Set<String>> sites = new HashMap<>();         // 候選寫法 → 出現在哪些網站
+        Map<String, Integer> distance = new HashMap<>();
+        Set<String> wholeWord = new HashSet<>();                  // 曾以完整的詞出現（前後是邊界）
+        for (Tree t : trees) {
+            String text = t.getRoot().getTitle() + " " + t.getRoot().getSnippet();
+            String folded = foldKana(text.toLowerCase(Locale.ROOT));
+            if (folded.length() != text.length()) continue;
+            for (int w = Math.max(2, len - 1); w <= len + 1; w++) {
+                for (int i = 0; i + w <= folded.length(); i++) {
+                    String window = folded.substring(i, i + w);
+                    if (!window.codePoints().allMatch(Character::isLetterOrDigit)) continue;
+                    int d = editDistance(q, window);
+                    if (d > maxDist) continue;
+                    String original = text.substring(i, i + w);
+                    if (original.equalsIgnoreCase(queryWord)) continue;   // 就是查詢詞本身
+                    sites.computeIfAbsent(original, k -> new HashSet<>()).add(Node.hostOf(t.getRoot().getUrl()));
+                    distance.merge(original, d, Math::min);
+                    if (isBoundary(text, i - 1, text.charAt(i)) && isBoundary(text, i + w, text.charAt(i + w - 1))) {
+                        wholeWord.add(original);
+                    }
+                }
+            }
+        }
+        // 優先順序：差最少字 → 長度最接近查詢詞 → 是完整的詞（不是從詞中間切出來的）→ 出現在最多網站
+        return sites.entrySet().stream()
+                .filter(e -> e.getValue().size() >= 2)
+                .min(Comparator.<Map.Entry<String, Set<String>>>comparingInt(e -> distance.get(e.getKey()))
+                        .thenComparingInt(e -> Math.abs(e.getKey().length() - len))
+                        .thenComparing(e -> !wholeWord.contains(e.getKey()))
+                        .thenComparing(e -> -e.getValue().size()))
+                .map(Map.Entry::getKey).orElse(null);
+    }
+
+    /** text 的第 pos 個字是不是詞的邊界：超出範圍、不是文字，或和 edge 是不同的文字系統（「画」和「ち」） */
+    private static boolean isBoundary(String text, int pos, char edge) {
+        if (pos < 0 || pos >= text.length()) return true;
+        char c = text.charAt(pos);
+        if (!Character.isLetterOrDigit(c)) return true;
+        return Character.UnicodeScript.of(c) != Character.UnicodeScript.of(edge);
+    }
+
+    /** 片假名轉平假名（ジイカワ → じいかわ），長度不變 */
+    static String foldKana(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (char c : s.toCharArray()) sb.append(c >= 'ァ' && c <= 'ヶ' ? (char) (c - 0x60) : c);
+        return sb.toString();
+    }
+
+    /** 編輯距離：把 a 改成 b 最少要增、刪、換幾個字 */
+    static int editDistance(String a, String b) {
+        int[] prev = new int[b.length() + 1], cur = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) prev[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            cur[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            int[] tmp = prev; prev = cur; cur = tmp;
+        }
+        return prev[b.length()];
     }
 
     /** 紀錄片的寫法 */

@@ -336,6 +336,17 @@ public class Stage4Test {
         check("日文語意分析：片假名整個詞（ビースト）", jaExt.contains("ビースト"), true);
         check("日文語意分析：不出現平假名或片段（する、スト）", jaExt.contains("する") || jaExt.contains("スト"), false);
 
+        // 相近寫法：結果完全沒有查詢詞時，從標題找最接近的寫法
+        List<Tree> chiikawa = List.of(
+                new Tree(new Node("『映画ちいかわ 人魚の島のひみつ』大ヒット上映中", "https://f.example/1", ""), uf),
+                new Tree(new Node("『ちいかわ』初の映画化で2026年夏公開", "https://g.example/2", ""), uf));
+        check("相近寫法：ジイカワ → ちいかわ", SearchKeywordCommand.findSimilarSpelling(chiikawa, "ジイカワ"), "ちいかわ");
+        check("相近寫法：チイカワ → ちいかわ（片假名／平假名）", SearchKeywordCommand.findSimilarSpelling(chiikawa, "チイカワ"), "ちいかわ");
+        List<Tree> latin = List.of(new Tree(new Node("Chiikawa movie review", "https://h.example/1", ""), uf),
+                new Tree(new Node("Chiikawa: the movie", "https://i.example/2", ""), uf));
+        check("相近寫法：chiikwa → Chiikawa", SearchKeywordCommand.findSimilarSpelling(latin, "chiikwa"), "Chiikawa");
+        check("相近寫法：差太多就不猜", SearchKeywordCommand.findSimilarSpelling(chiikawa, "ドラえもん"), null);
+
         check("英文商品頁", SearchKeywordCommand.isProductPage(new Node("Dog movie poster - Buy now", "https://e.example/1", "")), true);
         check("韓文紀錄片詞", SearchKeywordCommand.mentionsDocumentary("강아지 다큐멘터리"), true);
     }
