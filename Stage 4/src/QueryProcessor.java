@@ -61,14 +61,34 @@ public class QueryProcessor {
         return q + " 電影";
     }
 
-    /** 粗略判斷是不是人名：只有一個沒命中字典的查詢詞，且是 2～4 個中文字或英文姓名 */
+    /**
+     * 常見中文姓氏（單姓），用來分辨「郁方」這類人名和「桌墊」這類一般名詞。
+     * 刻意不收「龍、馬、金、白、熊、石、花…」這種也常當名詞開頭的字（龍貓、金魚、白雪公主），
+     * 寧可把人名當一般詞搜「X 電影」，也不要把一般詞誤當人名去搜「電影作品 主演」。
+     */
+    private static final String SURNAMES =
+            "王李張劉陳楊黃趙吳周徐孫朱胡郭何林羅鄭梁謝宋唐許韓馮鄧曹彭曾蕭董袁潘蔣蔡余杜葉程蘇魏呂丁任沈"
+            + "姚盧姜崔鍾譚陸汪范廖賈韋鄒孟秦邱尹薛閆段侯陶黎賀顧郝龔邵嚴覃戴莫"
+            + "郁柯翁洪游詹賴莊巫鄔施倪辜涂阮卓歐凌殷柴尤裴舒岳";
+    /** 常見複姓 */
+    private static final String[] COMPOUND_SURNAMES = {"歐陽", "司馬", "上官", "諸葛", "東方", "皇甫", "令狐", "慕容", "張簡", "范姜"};
+
+    /**
+     * 粗略判斷是不是人名：只有一個沒命中字典的查詢詞，且是
+     * 以常見姓氏開頭的 2～4 個中文字（郁方、周冬雨），或英文姓名（Tom Hanks）。
+     * 「桌墊」第一個字不是姓氏，就不會被誤判成人名而補上「電影作品 主演」。
+     */
     private static boolean looksLikePersonName(List<Keyword> keywords) {
         if (keywords.size() != 1) return false;
         Keyword k = keywords.get(0);
         if (k.getCategory() != KeywordCategory.QUERY) return false;
         String name = k.getName();
-        return name.matches("[\\u4e00-\\u9fff]{2,4}")
-                || name.matches("[A-Za-z]+( [A-Za-z]+)+");
+        if (name.matches("[A-Za-z]+( [A-Za-z]+)+")) return true;
+        if (!name.matches("[\\u4e00-\\u9fff]{2,4}")) return false;
+        for (String s : COMPOUND_SURNAMES) {
+            if (name.startsWith(s) && name.length() >= 3) return true;
+        }
+        return SURNAMES.indexOf(name.charAt(0)) >= 0;
     }
 
     /** 基本文字處理：全形轉半形、合併空白 */

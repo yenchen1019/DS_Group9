@@ -111,6 +111,14 @@ public class SearchKeywordCommand extends AbstractCommand {
                             .map(t -> t.getRoot().getUrl()).collect(Collectors.toSet());
                             
                     secondPassTrees = performSearchPass(extendedQuery, extendedMatcher, extendedCategories, seenUrls);
+
+                    // 第二次搜尋的原排名接在第一次後面（例如第一次到 #6，第二次的 #1 顯示為 #7），
+                    // 否則兩次搜尋都有 #1、#2…，畫面上會出現重複的原排名
+                    int rankOffset = firstPassTrees.stream()
+                            .mapToInt(t -> t.getRoot().getOriginalRank()).max().orElse(0);
+                    for (Tree t : secondPassTrees) {
+                        t.getRoot().setOriginalRank(t.getRoot().getOriginalRank() + rankOffset);
+                    }
                     
                     // 更新第一次網頁的分數
                     for(Tree t : firstPassTrees) {
