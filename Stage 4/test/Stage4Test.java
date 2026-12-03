@@ -153,6 +153,18 @@ public class Stage4Test {
         check("語意分析：《片名》整個當延伸詞", ext.contains("為了與你相遇"), true);
         check("語意分析：單字關鍵字不會擋掉「桌遊」", ext.contains("桌遊"), true);
 
+        // 電影周邊：作品/角色與周邊詞會加分；購物頁面判斷
+        KeywordDictionary dict = new KeywordDictionary();
+        check("字典：鋼鐵人是電影作品與角色", dict.lookup("鋼鐵人"), KeywordCategory.FRANCHISE);
+        check("字典：官方授權是電影周邊詞", dict.lookup("官方授權"), KeywordCategory.MERCH);
+        Map<String, KeywordCategory> merchCats = new LinkedHashMap<>(dict.entries());
+        merchCats.put("桌墊", KeywordCategory.QUERY);
+        TermMatcher merchMatcher = new TermMatcher(merchCats.keySet());
+        check("周邊：鋼鐵人桌墊分數高於普通桌墊",
+                pageScore(merchMatcher, merchCats, "漫威官方授權 鋼鐵人 桌墊") > pageScore(merchMatcher, merchCats, "加大 桌墊"), true);
+        check("購物頁面：商品頁", SearchKeywordCommand.looksLikeShoppingPage("桌墊 售價 299 元 免運 加入購物車"), true);
+        check("購物頁面：電影介紹不是", SearchKeywordCommand.looksLikeShoppingPage("忠犬小八 電影介紹 導演 上映 影評"), false);
+
         // 標題去重用的比對字串
         check("標題去重：去掉結尾網站名",
                 SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm) - 全電商"),

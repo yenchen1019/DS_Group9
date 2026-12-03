@@ -91,6 +91,13 @@ public class SearchKeywordCommand extends AbstractCommand {
             
             if (!options.expand) {
                 log.accept("【語意分析】已關閉擴展搜尋（--no-expand），只用第一次搜尋的結果。");
+            } else if (isMerchMode(firstPassRanked, keywords)) {
+                // 【周邊模式】初次結果大多是購物頁面 → 使用者在找商品，改找「電影周邊」版本的商品
+                String merchQuery = queryProcessor.normalize(rawQuery) + " 電影周邊";
+                log.accept("【周邊模式】初次結果多為購物頁面，改找電影周邊商品：送出搜尋「" + merchQuery + "」");
+                secondPassTrees = performSearchPass(merchQuery, initialMatcher, initialCategories,
+                        seenUrlKeys(firstPassTrees));
+                offsetOriginalRanks(firstPassTrees, secondPassTrees);
             } else if (!firstPassRanked.isEmpty()) {
                 log.accept("【語意分析】開始從初步結果擷取延伸關鍵字...");
                 List<String> extendedTerms = SemanticAnalyzer.extractExtendedKeywords(firstPassRanked, keywords, 2);
@@ -110,19 +117,9 @@ public class SearchKeywordCommand extends AbstractCommand {
                     String extendedQuery = searchQuery + " " + String.join(" ", extendedTerms);
                     log.accept("【擴展搜尋】送出搜尋：「" + extendedQuery + "」");
                     
-                    // 用正規化後的網址比對，「https://a.com/x」和「https://a.com/x/」才會被當成同一頁
-                    Set<String> seenUrls = firstPassTrees.stream()
-                            .map(t -> urlKey(t.getRoot().getUrl())).collect(Collectors.toSet());
-                            
-                    secondPassTrees = performSearchPass(extendedQuery, extendedMatcher, extendedCategories, seenUrls);
-
-                    // 第二次搜尋的原排名接在第一次後面（例如第一次到 #6，第二次的 #1 顯示為 #7），
-                    // 否則兩次搜尋都有 #1、#2…，畫面上會出現重複的原排名
-                    int rankOffset = firstPassTrees.stream()
-                            .mapToInt(t -> t.getRoot().getOriginalRank()).max().orElse(0);
-                    for (Tree t : secondPassTrees) {
-                        t.getRoot().setOriginalRank(t.getRoot().getOriginalRank() + rankOffset);
-                    }
+                    secondPassTrees = performSearchPass(extendedQuery, extendedMatcher, extendedCategories,
+                            seenUrlKeys(firstPassTrees));
+                    offsetOriginalRanks(firstPassTrees, secondPassTrees);
                     
                     // 更新第一次網頁的分數
                     for(Tree t : firstPassTrees) {
@@ -319,6 +316,54 @@ public class SearchKeywordCommand extends AbstractCommand {
         if (title == null) return "";
         String main = title.split("\\s+[-|｜–—]\\s+")[0];
         return main.replaceAll("[^\\p{L}\\p{Nd}]", "").toLowerCase(Locale.ROOT);
+    }
+
+    /** 已下載過的網址（正規化後），「https://a.com/x」和「https://a.com/x/」才會被當成同一頁 */
+    private Set<String> seenUrlKeys(List<Tree> trees) {
+        return trees.stream().map(t -> urlKey(t.getRoot().getUrl())).collect(Collectors.toSet());
+    }
+
+    /**
+     * 第二次搜尋的原排名接在第一次後面（例如第一次到 #6，第二次的 #1 顯示為 #7），
+     * 否則兩次搜尋都有 #1、#2…，畫面上會出現重複的原排名
+     */
+    private static void offsetOriginalRanks(List<Tree> firstPass, List<Tree> secondPass) {
+        int offset = firstPass.stream().mapToInt(t -> t.getRoot().getOriginalRank()).max().orElse(0);
+        for (Tree t : secondPass) t.getRoot().setOriginalRank(t.getRoot().getOriginalRank() + offset);
+    }
+
+    /** 購物頁面常見的字；一頁出現其中 3 個以上就當成購物頁面 */
+    private static final String[] SHOPPING_WORDS = {
+            "購物車", "售價", "特價", "優惠價", "網路價", "免運", "運費", "現貨", "下單", "結帳",
+            "商品", "規格", "庫存", "NT$", "加購", "宅配", "超商取貨"
+    };
+    private static final int SHOPPING_WORDS_PER_PAGE = 3;
+
+    /** 這段文字看起來是不是購物頁面 */
+    static boolean looksLikeShoppingPage(String text) {
+        if (text == null) return false;
+        int hits = 0;
+        for (String w : SHOPPING_WORDS) {
+            if (text.contains(w) && ++hits >= SHOPPING_WORDS_PER_PAGE) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 是否切換到周邊模式：使用者有輸入不在字典裡的查詢詞（例如「桌墊」），
+     * 而且初次結果前 5 名有一半以上是購物頁面，代表使用者在找的是「商品」而不是電影題材。
+     * 查「狗」時結果是電影介紹，不會切換；查「桌墊」時結果是商品，就改找電影周邊。
+     */
+    static boolean isMerchMode(List<Tree> rankedTrees, List<Keyword> keywords) {
+        boolean hasQueryTerm = keywords.stream().anyMatch(k -> k.getCategory() == KeywordCategory.QUERY);
+        if (!hasQueryTerm || rankedTrees.isEmpty()) return false;
+        int n = Math.min(5, rankedTrees.size());
+        int shopping = 0;
+        for (int i = 0; i < n; i++) {
+            Node root = rankedTrees.get(i).getRoot();
+            if (looksLikeShoppingPage(root.getTitle() + " " + root.getSnippet() + " " + root.getBody())) shopping++;
+        }
+        return shopping * 2 > n;
     }
 
     /** 比對用的網址：正規化失敗時用原本的網址 */
