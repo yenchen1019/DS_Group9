@@ -54,10 +54,20 @@ public class UrlFilter {
         }
     }
 
-    /** 基本檢查：http(s)、不在黑名單、不是圖片/檔案 */
+    /** 黑名單網站中仍然放行的短影音網址（Reels、TikTok 影片）；這些網站不給程式讀內容，只用標題與摘要計分 */
+    private static final Pattern SHORT_VIDEO = Pattern.compile(
+            "(?i)^https?://([a-z0-9-]+\\.)*(instagram\\.com/(reel|reels)/|facebook\\.com/(reel/|watch|.+/videos/)"
+                    + "|tiktok\\.com/@[^/]+/video/).*");
+
+    public static boolean isShortVideoUrl(String url) {
+        return url != null && SHORT_VIDEO.matcher(url).matches();
+    }
+
+    /** 基本檢查：http(s)、不在黑名單（短影音除外）、不是圖片/檔案 */
     public boolean isAllowed(String url) {
         String n = normalize(url);
         if (n == null) return false;
+        if (isShortVideoUrl(n)) return true;
         URI u = URI.create(n);
         String host = u.getHost();
         for (String b : BLOCKED_HOSTS) {

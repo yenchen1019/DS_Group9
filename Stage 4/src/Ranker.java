@@ -46,6 +46,12 @@ public class Ranker {
         return score;
     }
 
+    /** 是不是電影資料網站（開眼、豆瓣、IMDb、維基百科…） */
+    public static boolean isMovieSite(String url) { return matches(hostOf(url), MOVIE_SITES); }
+
+    /** 是不是新聞／八卦網站 */
+    public static boolean isNewsSite(String url) { return matches(hostOf(url), NEWS_SITES); }
+
     /** 取出網址的網域，例如 https://star.ettoday.net/news/1 → star.ettoday.net */
     private static String hostOf(String url) {
         try {

@@ -213,11 +213,36 @@ public class Stage4Test {
         check("紀錄片：只提到紅酒杯不算", SearchKeywordCommand.isDocumentaryAbout(docWine, cup), false);
         check("紀錄片：名字有紀錄片的商品不算", SearchKeywordCommand.isDocumentaryAbout(merchDoc, cup), false);
         check("商品頁：標題有比價", SearchKeywordCommand.isProductPage(merchCup.getRoot()), true);
-        List<Tree> pinned = SearchKeywordCommand.pinDocumentaries(List.of(merchCup, merchDoc, docWine, docCup), cup, 3, 0);
-        check("紀錄片排到最前面", pinned.get(0), docCup);
-        check("其餘維持原本順序", pinned.subList(1, 4), List.of(merchCup, merchDoc, docWine));
-        check("分數太低的紀錄片不排到最前面",
-                SearchKeywordCommand.pinDocumentaries(List.of(merchCup, docCup), cup, 3, 50), List.of(merchCup, docCup));
+        // 結果分類與排列：電影 > 紀錄片 > 電影周邊 > 影片 > 其他相關
+        Map<String, KeywordCategory> tc = new LinkedHashMap<>(new KeywordDictionary().entries());
+        tc.put("杯子", KeywordCategory.QUERY);
+        TermMatcher tmc = new TermMatcher(tc.keySet());
+        Tree movie = scoredTree("杯子 電影", "https://m.example/1", "這部電影的導演拍攝杯子，上映後票房很好，主演很多", tmc, tc);
+        Tree doc = scoredTree("杯子紀錄片", "https://m.example/2", "陶藝家製作杯子的紀錄片，記錄杯子從土到成品，杯子 杯子 杯子 杯子 杯子 杯子 杯子 杯子", tmc, tc);
+        Tree merch = scoredTree("電影造型杯子 比價", "https://m.example/3", "威秀限定杯子", tmc, tc);
+        Tree video = scoredTree("杯子開箱", "https://www.youtube.com/watch?v=abc", "杯子影片", tmc, tc);
+        Tree reel = scoredTree("杯子", "https://www.instagram.com/reel/xyz/", "杯子", tmc, tc);
+        Tree other = scoredTree("杯子怎麼洗", "https://o.example/1", "杯子清潔小技巧", tmc, tc);
+        check("分類：電影", SearchKeywordCommand.classify(movie, cup), ResultType.MOVIE);
+        check("分類：紀錄片", SearchKeywordCommand.classify(doc, cup), ResultType.DOCUMENTARY);
+        check("分類：電影周邊", SearchKeywordCommand.classify(merch, cup), ResultType.MERCH);
+        check("分類：YouTube 影片", SearchKeywordCommand.classify(video, cup), ResultType.VIDEO);
+        check("分類：Reels", SearchKeywordCommand.classify(reel, cup), ResultType.VIDEO);
+        check("分類：其他相關", SearchKeywordCommand.classify(other, cup), ResultType.OTHER);
+        check("排列：電影 > 紀錄片 > 周邊 > 影片 > 其他",
+                SearchKeywordCommand.orderByType(List.of(other, video, merch, doc, movie), cup),
+                List.of(movie, doc, merch, video, other));
+        Tree news = scoredTree("看電影吸不到飲料 杯子", "https://n.example/1", "看電影時杯子掉了，電影院裡電影很好看，電影 電影", tmc, tc);
+        check("分類：只提到看電影的新聞不算電影", SearchKeywordCommand.classify(news, cup), ResultType.OTHER);
+        Tree ytDoc = scoredTree("杯子紀錄片", "https://www.youtube.com/watch?v=doc", "陶藝家製作杯子的紀錄片，杯子 杯子 杯子 杯子 杯子 杯子 杯子 杯子 杯子 杯子", tmc, tc);
+        check("分類：YouTube 上的紀錄片仍算紀錄片", SearchKeywordCommand.classify(ytDoc, cup), ResultType.DOCUMENTARY);
+        Tree setn = scoredTree("看電影杯子掉了", "https://www.setn.com/news/1", "電影 導演 上映 票房 電影 電影 杯子", tmc, tc);
+        check("分類：新聞網站的生活新聞不算電影", SearchKeywordCommand.classify(setn, cup), ResultType.OTHER);
+        Tree wiki = scoredTree("Category:杯子電影", "https://zh.wikipedia.org/wiki/x", "杯子題材電影", tmc, tc);
+        check("分類：維基百科電影分類頁算電影", SearchKeywordCommand.classify(wiki, cup), ResultType.MOVIE);
+        check("分數太低的紀錄片不算紀錄片", SearchKeywordCommand.classify(docCup, cup) == ResultType.DOCUMENTARY, false);
+        check("Reels 網址放行", new UrlFilter(new HtmlHandler(5)).isAllowed("https://www.instagram.com/reel/xyz/"), true);
+        check("一般 Instagram 貼文仍擋掉", new UrlFilter(new HtmlHandler(5)).isAllowed("https://www.instagram.com/p/xyz/"), false);
 
         // 語意分析只看標題/摘要有完整查詢詞的網頁
         Tree straw1 = new Tree(new Node("救命吸管", "https://s.example/1", "露營必備"), uf);
@@ -237,6 +262,13 @@ public class Stage4Test {
         check("標題去重：去掉結尾網站名",
                 SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm) - 全電商"),
                 SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm)"));
+    }
+
+    static Tree scoredTree(String title, String url, String snippet, TermMatcher tm, Map<String, KeywordCategory> cats) {
+        Tree t = new Tree(new Node(title, url, snippet), new UrlFilter(new HtmlHandler(5)));
+        t.getRoot().buildKeywords(tm, cats);
+        t.computeScore();
+        return t;
     }
 
     static double pageScore(TermMatcher tm, Map<String, KeywordCategory> cats, String text) {

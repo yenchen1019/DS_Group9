@@ -24,15 +24,15 @@ public class SearchKeywordCommand extends AbstractCommand {
     private Exception error;
     private String secondQuery;   // 第二次搜尋送出的字串（顯示用），沒有第二次搜尋時為 null
     private String notice;        // 要提醒使用者的訊息（例如第二次搜尋失敗）
-    private boolean merchMode;    // 是否進入周邊模式（結果會把相關紀錄片排在最前面）
 
     /** 和查詢詞相關的網站少於這個數量時，補搜相關紀錄片與電影周邊 */
     private static final int MIN_RELATED_SITES = 5;
 
-    /** 周邊模式下，最多把幾部相關紀錄片排在最前面 */
-    private static final int MAX_PINNED_DOCUMENTARIES = 3;
-    /** 紀錄片至少要有這個分數才排到最前面（擋掉只有 hashtag、讀不到內容的短影音頁） */
-    private static final double MIN_PINNED_DOCUMENTARY_SCORE = 50;
+    /** 紀錄片至少要有這個分數才歸類為「相關紀錄片」（擋掉只有 hashtag、讀不到內容的頁面） */
+    private static final double MIN_DOCUMENTARY_SCORE = 50;
+    /** 歸類為「電影」：根頁的電影詞至少出現這麼多次，而且分布在至少這麼多種類別 */
+    private static final int MIN_MOVIE_KEYWORD_HITS = 5;
+    private static final int MIN_MOVIE_CATEGORIES = 2;
 
     public SearchKeywordCommand(String rawQuery, List<Keyword> keywords, SearchOptions options,
                                 KeywordDictionary dictionary, QueryProcessor queryProcessor,
@@ -193,9 +193,8 @@ public class SearchKeywordCommand extends AbstractCommand {
             } else {
                 finalRanked = onlyRelated;
             }
-            if (merchMode) {
-                finalRanked = pinDocumentaries(finalRanked, queryWords, MAX_PINNED_DOCUMENTARIES, MIN_PINNED_DOCUMENTARY_SCORE);
-            }
+            // 依類別排列：電影 > 紀錄片 > 電影周邊 > 影片 > 其他相關
+            finalRanked = orderByType(finalRanked, queryWords);
             List<Tree> filtered = ranker.filter(finalRanked, options.filter);
             
             // 候選網站數用「去掉重複標題之後」的數量，才會和畫面列出的網站對得上
@@ -409,13 +408,12 @@ public class SearchKeywordCommand extends AbstractCommand {
 
     /**
      * 搜尋「查詢 紀錄片」與「查詢 電影周邊」（includeMerch 為 false 時只找紀錄片，例如人名查詢），
-     * 結果加進 secondPassTrees，並讓最後的排序把相關紀錄片排在最前面。
+     * 結果加進 secondPassTrees；最後依類別排列時，相關紀錄片排在電影之後、電影周邊之前。
      * 紀錄片搜尋失敗只提醒、繼續找周邊；周邊搜尋失敗則把例外往外丟，由外層保留已取得的結果。
      */
     private void searchDocumentariesAndMerch(String base, TermMatcher matcher, Map<String, KeywordCategory> categories,
                                              List<Tree> firstPassTrees, List<Tree> secondPassTrees,
                                              List<String> searched, boolean includeMerch) throws Exception {
-        merchMode = true;
         String docQuery = base + " 紀錄片";
         log.accept("【紀錄片搜尋】送出搜尋：「" + docQuery + "」");
         try {
@@ -461,6 +459,11 @@ public class SearchKeywordCommand extends AbstractCommand {
      * 2. 標題或摘要有完整的查詢詞（例如「杯子」；只有「紅酒杯」不算）
      * 3. 不是商品頁（擋掉「權志龍紀錄片 限定款 電影主題雙層杯」這種商品）
      */
+    static boolean mentionsDocumentary(String text) {
+        String low = text.toLowerCase(Locale.ROOT);
+        return Arrays.stream(DOCUMENTARY_WORDS).anyMatch(low::contains);
+    }
+
     static boolean isDocumentaryAbout(Tree tree, List<String> queryWords) {
         if (queryWords.isEmpty()) return false;
         Node root = tree.getRoot();
@@ -471,19 +474,65 @@ public class SearchKeywordCommand extends AbstractCommand {
         return about && documentary && !isProductPage(root);
     }
 
-    /** 把相關紀錄片（最多 max 個、分數至少 minScore）移到最前面，其餘維持原本的分數排序 */
-    static List<Tree> pinDocumentaries(List<Tree> ranked, List<String> queryWords, int max, double minScore) {
-        List<Tree> docs = new ArrayList<>(), rest = new ArrayList<>();
-        for (Tree t : ranked) {
-            if (docs.size() < max && Ranker.adjustedScore(t) >= minScore && isDocumentaryAbout(t, queryWords)) {
-                t.setDocumentary(true);
-                docs.add(t);
-            } else {
-                rest.add(t);
+    /** 影音網站：YouTube、Bilibili、抖音、Vimeo…（Reels、TikTok 影片由 UrlFilter.isShortVideoUrl 判斷） */
+    private static final String[] VIDEO_SITES = {
+            "youtube.com", "youtu.be", "bilibili.com", "b23.tv", "douyin.com", "vimeo.com", "dailymotion.com"
+    };
+
+    /** 判斷一個網站屬於哪一類 */
+    static ResultType classify(Tree tree, List<String> queryWords) {
+        Node root = tree.getRoot();
+        boolean documentary = Ranker.adjustedScore(tree) >= MIN_DOCUMENTARY_SCORE && isDocumentaryAbout(tree, queryWords);
+        // 標題/摘要就寫著紀錄片的先判斷：放在 YouTube 上的紀錄片仍算紀錄片
+        if (documentary && mentionsDocumentary(root.getTitle() + " " + root.getSnippet())) return ResultType.DOCUMENTARY;
+        if (isVideoUrl(root.getUrl())) return ResultType.VIDEO;
+        if (isProductPage(root)) return ResultType.MERCH;
+        // 只在正文提到紀錄片的，先看是不是電影頁（「十大狗狗電影」清單裡剛好有一部紀錄片，仍是電影頁）
+        if (isMoviePage(root)) return ResultType.MOVIE;
+        if (documentary) return ResultType.DOCUMENTARY;
+        return ResultType.OTHER;
+    }
+
+    /** 依類別排列（電影 > 紀錄片 > 電影周邊 > 影片 > 其他相關），同類維持原本的分數排序 */
+    static List<Tree> orderByType(List<Tree> ranked, List<String> queryWords) {
+        for (Tree t : ranked) t.setType(classify(t, queryWords));
+        List<Tree> out = new ArrayList<>(ranked);
+        out.sort(Comparator.comparing(Tree::getType));   // List.sort 是穩定排序，同類保持分數順序
+        return out;
+    }
+
+    static boolean isVideoUrl(String url) {
+        if (UrlFilter.isShortVideoUrl(url)) return true;
+        String host = Node.hostOf(url);
+        for (String s : VIDEO_SITES) {
+            if (host.equals(s) || host.endsWith("." + s)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 是不是在講電影的網頁：
+     * - 電影資料網站（維基百科、開眼…）有提到核心電影詞就算
+     * - 新聞網站要標題有《片名》才算（「看電影吸不到飲料」這種生活新聞不算）
+     * - 其他網站：電影詞（查詢詞、延伸詞、拆字、周邊詞不算）出現 5 次以上，且分布在 2 種以上類別
+     */
+    static boolean isMoviePage(Node root) {
+        if (Ranker.isMovieSite(root.getUrl())) {
+            return root.getKeywords().stream().anyMatch(k -> k.getCategory() == KeywordCategory.CORE);
+        }
+        if (Ranker.isNewsSite(root.getUrl()) && !root.getTitle().contains("《")) return false;
+        int hits = 0;
+        Set<KeywordCategory> categories = EnumSet.noneOf(KeywordCategory.class);
+        for (Keyword k : root.getKeywords()) {
+            switch (k.getCategory()) {
+                case QUERY, EXTENDED, SPLIT, MERCH -> { }
+                default -> {
+                    hits += k.getCount();
+                    categories.add(k.getCategory());
+                }
             }
         }
-        docs.addAll(rest);
-        return docs;
+        return hits >= MIN_MOVIE_KEYWORD_HITS && categories.size() >= MIN_MOVIE_CATEGORIES;
     }
 
     /** 已下載過的網址（正規化後），「https://a.com/x」和「https://a.com/x/」才會被當成同一頁 */
