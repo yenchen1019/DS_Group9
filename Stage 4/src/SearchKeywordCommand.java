@@ -83,7 +83,8 @@ public class SearchKeywordCommand extends AbstractCommand {
                 }
             }
             
-            List<Tree> firstPassRanked = ranker.rank(boManager.getBo());
+            // 去掉標題重複的網站：同一商品/文章出現在多個網域時，不重複佔名次，也不讓語意分析的跨網域驗證被灌水
+            List<Tree> firstPassRanked = dedupeByTitle(ranker.rank(boManager.getBo()));
 
             // ================== 第 2 階段：語意分析與擴展搜尋 ==================
             List<Tree> secondPassTrees = new ArrayList<>();
@@ -145,7 +146,7 @@ public class SearchKeywordCommand extends AbstractCommand {
                 if (isBorderlineRelated(t, relatedTerms)) boManager.add(t);
             }
             
-            List<Tree> finalRanked = ranker.rank(boManager.getBo());
+            List<Tree> finalRanked = dedupeByTitle(ranker.rank(boManager.getBo()));
             List<Tree> filtered = ranker.filter(finalRanked, options.filter);
             
             result = new SearchResult(rawQuery, searchQuery, keywords, api.describe(), 
@@ -289,6 +290,32 @@ public class SearchKeywordCommand extends AbstractCommand {
         root.buildKeywords(matcher, categories);
         tree.computeScore();
         return tree;
+    }
+
+    /**
+     * 標題相同的網站只保留排名最前面（分數最高）的那個。
+     * 例如「【瑪思特】3D情境桌上墊(60x34cm) - 全電商」和「【瑪思特】3D情境桌上墊(60x34cm)」視為同一個。
+     * trees 必須已經依分數排序。
+     */
+    private List<Tree> dedupeByTitle(List<Tree> trees) {
+        Set<String> seenTitles = new HashSet<>();
+        List<Tree> out = new ArrayList<>();
+        for (Tree t : trees) {
+            String key = titleKey(t.getRoot().getTitle());
+            if (key.length() >= 4 && !seenTitles.add(key)) {
+                log.accept("略過重複標題：" + t.getRoot().getTitle() + " (" + t.getRoot().getUrl() + ")");
+                continue;
+            }
+            out.add(t);
+        }
+        return out;
+    }
+
+    /** 比對用的標題：去掉結尾「 - 網站名」「 | 網站名」，只留文字與數字並轉小寫 */
+    static String titleKey(String title) {
+        if (title == null) return "";
+        String main = title.split("\\s+[-|｜–—]\\s+")[0];
+        return main.replaceAll("[^\\p{L}\\p{Nd}]", "").toLowerCase(Locale.ROOT);
     }
 
     private List<Node> dedupe(List<Node> nodes) {

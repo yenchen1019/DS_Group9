@@ -1,15 +1,11 @@
 /**
  * 關鍵字類別與權重（對應期中報告 2.1）。
  * QUERY：使用者輸入、但不在字典中的詞（例如「狗」）。
+ * EXTENDED：延伸詞與拆字（例如「桌墊」→ 桌、墊）。
  */
-public enum KeywordCategory { 
-
-
-    // 在 enum 中新增 EXTENDED 類別
-    EXTENDED("延伸詞", 2), // 分數可自訂
-    // ... 原本的其他類別
-
-
+public enum KeywordCategory {
+    /** Stage 4：語意分析找出的延伸關鍵字，以及查詢詞拆出的單字（擦邊計分） */
+    EXTENDED("延伸詞", 2),
     CORE("核心詞", 10),
     GENRE("類型", 5),
     QUERY("查詢詞", 5),

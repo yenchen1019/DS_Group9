@@ -126,4 +126,4 @@ Main → ViewControl.onSearch()
 | `HtmlHandler` / `UrlFilter` | 下載與解析網頁；網址正規化、去重複、擋黑名單、遵守 robots.txt |
 | `Node` / `Tree` | 網頁節點與網站樹，計算頁面與網站分數 |
 | `Ranker` | 網站加權、排序、篩選、取前 N 名 |
-| `test/Stage3Test.java` | 離線測試（本機假網站） |
+| `test/Stage4Test.java` | 離線測試（本機假網站） |

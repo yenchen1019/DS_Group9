@@ -4,7 +4,7 @@ import java.nio.file.Paths;
 import java.util.*;
 
 /**
- * Stage 3 命令列程式。
+ * Stage 4 命令列程式。
  *   java -cp out Main 狗
  *   java -cp out Main --limit 20 --children 5 --depth 1 --top 10 --tree "有狗的動畫電影"
  * 不帶關鍵字就進入互動模式。
@@ -48,7 +48,7 @@ public class Main {
         }
 
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-        System.out.println("郁見電影，漫遊四方 — Stage 4測試版（輸入關鍵字後按 Enter，輸入 q 離開）");
+        System.out.println("郁見電影，漫遊四方 — Stage 4（輸入關鍵字後按 Enter，輸入 q 離開）");
         while (true) {
             System.out.print("\n搜尋 > ");
             String line = in.readLine();

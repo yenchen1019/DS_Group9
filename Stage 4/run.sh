@@ -10,7 +10,7 @@ rm -rf out
 javac -encoding UTF-8 -d out src/*.java
 if [ "$1" = "test" ]; then
   javac -encoding UTF-8 -cp out -d out test/*.java
-  java -cp out Stage3Test
+  java -cp out Stage4Test
 else
   java -cp out Main "$@"
 fi

@@ -9,7 +9,7 @@ import java.util.*;
  * 不需要網路與 API 金鑰的測試：在本機開一個小網站，用 seeds 模式跑完整流程。
  * 執行：./run.sh test
  */
-public class Stage3Test {
+public class Stage4Test {
     private static int failures = 0;
 
     public static void main(String[] args) throws Exception {
