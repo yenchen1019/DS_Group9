@@ -16,6 +16,7 @@ public class Stage4Test {
         testQueryProcessor();
         testTermMatcher();
         testStage4();
+        testLanguages();
         testPipeline();
         System.out.println(failures == 0 ? "\n全部測試通過" : "\n失敗 " + failures + " 項");
         System.exit(failures == 0 ? 0 : 1);
@@ -206,6 +207,10 @@ public class Stage4Test {
         List<String> junkExt = SemanticAnalyzer.extractExtendedKeywords(junk, qp.parse("桌墊"), 10);
         check("語意分析：不出現中英混雜的殘字", junkExt.stream().anyMatch(t -> t.matches(".*[a-z0-9].*")), false);
         check("語意分析：不出現含「電影」的片段", junkExt.stream().anyMatch(t -> t.contains("電影")), false);
+        List<Tree> dogTrees = List.of(new Tree(new Node("狗狗電影推薦", "https://q.example/1", "十部狗狗電影"), uf),
+                new Tree(new Node("必看狗狗電影", "https://r.example/2", "狗狗電影清單"), uf));
+        check("語意分析：不出現切到「電影」一半的片段（狗狗電）",
+                SemanticAnalyzer.extractExtendedKeywords(dogTrees, qp.parse("狗"), 10).contains("狗狗電"), false);
 
         // 電影周邊：作品/角色與周邊詞會加分；購物頁面判斷
         KeywordDictionary dict = new KeywordDictionary();
@@ -284,6 +289,55 @@ public class Stage4Test {
         check("標題去重：去掉結尾網站名",
                 SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm) - 全電商"),
                 SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm)"));
+    }
+
+    /** 多語言：用 Unicode 文字系統判斷語言、各語言的字典與搜尋字串、語意分析 */
+    static void testLanguages() {
+        check("語言：中文", Language.detect("有狗的動畫電影"), Language.ZH);
+        check("語言：英文", Language.detect("dog"), Language.EN);
+        check("語言：西班牙文（特有字母）", Language.detect("película"), Language.ES);
+        check("語言：西班牙文（常見單字）", Language.detect("perro"), Language.ES);
+        check("語言：泰文", Language.detect("หมา"), Language.TH);
+        check("語言：韓文", Language.detect("강아지"), Language.KO);
+        check("語言：日文（有假名）", Language.detect("犬の映画"), Language.JA);
+        check("語言：日文（只有漢字但有「映画」）", Language.detect("犬 映画"), Language.JA);
+
+        check("字典：英文 movie 是核心詞", new KeywordDictionary(Language.EN).lookup("movie"), KeywordCategory.CORE);
+        check("字典：西班牙文 película 是核心詞", new KeywordDictionary(Language.ES).lookup("película"), KeywordCategory.CORE);
+        check("字典：泰文 ภาพยนตร์ 是核心詞", new KeywordDictionary(Language.TH).lookup("ภาพยนตร์"), KeywordCategory.CORE);
+        check("字典：韓文 영화 是核心詞", new KeywordDictionary(Language.KO).lookup("영화"), KeywordCategory.CORE);
+        check("字典：日文 映画 是核心詞", new KeywordDictionary(Language.JA).lookup("映画"), KeywordCategory.CORE);
+        check("字典：中文不收日文的「監督」", new KeywordDictionary().lookup("監督"), KeywordCategory.QUERY);
+
+        String[][] queries = {
+                {"dog", "dog movie"}, {"perro", "perro película"}, {"หมา", "หมา ภาพยนตร์"},
+                {"강아지", "강아지 영화"}, {"犬の映画", "犬の映画"}, {"Tom Hanks", "Tom Hanks movies filmography"},
+                {"김태리", "김태리 영화 출연작"}, {"Toy Story", "Toy Story movie"}, {"The Godfather", "The Godfather movie"}};
+        for (String[] q : queries) {
+            QueryProcessor lqp = new QueryProcessor(new KeywordDictionary(Language.detect(q[0])));
+            check("搜尋字串：" + q[0], lqp.buildSearchQuery(q[0], lqp.parse(q[0])), q[1]);
+        }
+        QueryProcessor ja = new QueryProcessor(new KeywordDictionary(Language.JA));
+        check("日文：去掉助詞「の」", names(ja.parse("犬の映画")), List.of("犬", "映画"));
+        QueryProcessor en = new QueryProcessor(new KeywordDictionary(Language.EN));
+        check("英文：中間有空格的片名整個查得到", names(en.parse("Toy Story")), List.of("Toy Story"));
+
+        UrlFilter uf = new UrlFilter(new HtmlHandler(5));
+        List<Tree> enTrees = List.of(
+                new Tree(new Node("Best dog movies about army dogs", "https://a.example/1", "army dogs comedy with the best"), uf),
+                new Tree(new Node("Army dog films list", "https://b.example/2", "army dogs heroes"), uf));
+        List<String> enExt = SemanticAnalyzer.extractExtendedKeywords(enTrees, en.parse("dog"), 5, Language.EN);
+        check("英文語意分析：找到 army", enExt.contains("army"), true);
+        check("英文語意分析：不出現停用詞 the、with", enExt.contains("the") || enExt.contains("with"), false);
+        List<Tree> jaTrees = List.of(
+                new Tree(new Node("犬が活躍するハート・オブ・ビースト", "https://c.example/1", "ベストな映画"), uf),
+                new Tree(new Node("ハート・オブ・ビースト 感想", "https://d.example/2", "犬がする映画"), uf));
+        List<String> jaExt = SemanticAnalyzer.extractExtendedKeywords(jaTrees, ja.parse("犬の映画"), 5, Language.JA);
+        check("日文語意分析：片假名整個詞（ビースト）", jaExt.contains("ビースト"), true);
+        check("日文語意分析：不出現平假名或片段（する、スト）", jaExt.contains("する") || jaExt.contains("スト"), false);
+
+        check("英文商品頁", SearchKeywordCommand.isProductPage(new Node("Dog movie poster - Buy now", "https://e.example/1", "")), true);
+        check("韓文紀錄片詞", SearchKeywordCommand.mentionsDocumentary("강아지 다큐멘터리"), true);
     }
 
     static Tree scoredTree(String title, String url, String snippet, TermMatcher tm, Map<String, KeywordCategory> cats) {

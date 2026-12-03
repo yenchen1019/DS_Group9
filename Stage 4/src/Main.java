@@ -78,7 +78,7 @@ public class Main {
     private static void print(SearchResult r) {
         String line = "─".repeat(78);
         System.out.println(line);
-        System.out.println("查詢：" + r.rawQuery() + "    實際搜尋：" + r.searchQuery()
+        System.out.println("查詢：" + r.rawQuery() + "（" + r.language().getLabel() + "）    實際搜尋：" + r.searchQuery()
                 + (r.secondQuery() == null ? "" : " → " + r.secondQuery()));
         if (r.notice() != null) System.out.println("⚠ " + r.notice());
         StringBuilder kw = new StringBuilder();

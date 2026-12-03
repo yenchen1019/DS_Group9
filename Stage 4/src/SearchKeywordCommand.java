@@ -21,6 +21,7 @@ public class SearchKeywordCommand extends AbstractCommand {
     private final Ranker ranker;
     private final Consumer<String> log;
 
+    private final Language language;   // 查詢的語言（用 Unicode 文字系統判斷），決定搜尋設定與搜尋字
     private SearchResult result;
     private Exception error;
     private String secondQuery;   // 第二次搜尋送出的字串（顯示用），沒有第二次搜尋時為 null
@@ -40,6 +41,7 @@ public class SearchKeywordCommand extends AbstractCommand {
         this.options = options;
         this.dictionary = dictionary;
         this.queryProcessor = queryProcessor;
+        this.language = queryProcessor.getLanguage();
         this.api = api;
         this.handler = new HtmlHandler(options.timeoutSeconds);
         this.urlFilter = new UrlFilter(handler);
@@ -56,6 +58,8 @@ public class SearchKeywordCommand extends AbstractCommand {
 
             // 實際送給 API 的搜尋字串 (例如："小熊 電影作品 主演")
             String searchQuery = queryProcessor.buildSearchQuery(rawQuery, keywords);
+            log.accept("【語言】" + language.getLabel() + "（依 Unicode 文字系統判斷），搜尋 " + language.getHl()
+                    + " / " + language.getGl().toUpperCase(Locale.ROOT) + " 的結果");
             log.accept("【初次搜尋】送出搜尋：「" + searchQuery + "」 (來源：" + api.describe() + ")");
             
             // ================== 建立計分字典 (支援擦邊拆字) ==================
@@ -116,9 +120,10 @@ public class SearchKeywordCommand extends AbstractCommand {
                 try {
                     if (!firstPassRanked.isEmpty()) {
                         log.accept("【語意分析】開始從初步結果擷取延伸關鍵字...");
-                        List<String> extendedTerms = SemanticAnalyzer.extractExtendedKeywords(
-                                treesForAnalysis(firstPassRanked, queryWords), keywords, 2);
+                        List<String> extendedTerms = new ArrayList<>(SemanticAnalyzer.extractExtendedKeywords(
+                                treesForAnalysis(firstPassRanked, queryWords), keywords, 2, language));
 
+                        extendedTerms.removeIf(dictionary::contains);   // 字典裡已經有的詞（comedy）不用再當延伸詞
                         if (!extendedTerms.isEmpty()) {
                             log.accept("【語意分析】發現延伸關鍵字：" + String.join(", ", extendedTerms) + "，啟動擴展搜尋...");
 
@@ -166,7 +171,7 @@ public class SearchKeywordCommand extends AbstractCommand {
                     log.accept(hasMovie
                             ? "【紀錄片搜尋】結果只有 " + current.size() + " 個，補找相關紀錄片"
                             : "【紀錄片搜尋】沒有找到相關電影，改找「" + base + "」的紀錄片");
-                    searchMore(base + " 紀錄片", "紀錄片搜尋", scoringMatcher, scoringCategories,
+                    searchMore(base + " " + language.getDocumentaryWord(), "紀錄片搜尋", scoringMatcher, scoringCategories,
                             firstPassTrees, secondPassTrees, searched);
                     current = buildResults(concat(firstPassTrees, secondPassTrees), relatedTerms, queryWords, true);
                     boolean hasDoc = hasType(current, ResultType.DOCUMENTARY);
@@ -176,7 +181,7 @@ public class SearchKeywordCommand extends AbstractCommand {
                         log.accept(hasMovie || hasDoc
                                 ? "【周邊搜尋】結果只有 " + current.size() + " 個，補找電影周邊"
                                 : "【周邊搜尋】沒有找到相關電影或紀錄片，改找「" + base + "」的電影周邊");
-                        searchMore(base + " 電影周邊", "周邊搜尋", scoringMatcher, scoringCategories,
+                        searchMore(base + " " + language.getMerchWord(), "周邊搜尋", scoringMatcher, scoringCategories,
                                 firstPassTrees, secondPassTrees, searched);
                         current = buildResults(concat(firstPassTrees, secondPassTrees), relatedTerms, queryWords, true);
                     }
@@ -199,7 +204,7 @@ public class SearchKeywordCommand extends AbstractCommand {
             }
 
             // 候選網站數用「去掉重複標題之後」的數量，才會和畫面列出的網站對得上
-            result = new SearchResult(rawQuery, searchQuery, secondQuery, notice, keywords, api.describe(),
+            result = new SearchResult(rawQuery, language, searchQuery, secondQuery, notice, keywords, api.describe(),
                     finalRanked.size(), ranker.topN(finalRanked, options.top),
                     System.currentTimeMillis() - startTime);
 
@@ -268,7 +273,7 @@ public class SearchKeywordCommand extends AbstractCommand {
     }
 
     private List<Tree> performSearchPass(String query, TermMatcher matcher, Map<String, KeywordCategory> categories, Set<String> seenUrls) throws Exception {
-        List<Node> candidates = dedupe(api.search(query, options.limit));
+        List<Node> candidates = dedupe(api.search(query, options.limit, language));
         List<Tree> parsedTrees = new ArrayList<>();
         
         if(candidates.isEmpty()) return parsedTrees;
@@ -452,7 +457,8 @@ public class SearchKeywordCommand extends AbstractCommand {
     }
 
     /** 紀錄片的寫法 */
-    private static final String[] DOCUMENTARY_WORDS = {"紀錄片", "纪录片", "記錄片", "documentary", "紀實"};
+    private static final String[] DOCUMENTARY_WORDS = {"紀錄片", "纪录片", "記錄片", "documentary", "紀實",
+            "documental", "สารคดี", "다큐멘터리", "다큐", "ドキュメンタリー"};
 
     /**
      * 這個網站是不是「在講查詢的東西的紀錄片」，三個條件都要符合：
@@ -553,7 +559,12 @@ public class SearchKeywordCommand extends AbstractCommand {
     /** 購物頁面常見的字；一頁出現其中 3 個以上就當成購物頁面 */
     private static final String[] SHOPPING_WORDS = {
             "購物車", "售價", "特價", "優惠價", "網路價", "免運", "運費", "現貨", "下單", "結帳",
-            "商品", "規格", "庫存", "NT$", "加購", "宅配", "超商取貨"
+            "商品", "規格", "庫存", "NT$", "加購", "宅配", "超商取貨",
+            "add to cart", "checkout", "shipping", "in stock", "price",            // 英文
+            "carrito", "envío", "precio", "comprar",                              // 西班牙文
+            "ตะกร้า", "จัดส่ง", "ราคา", "สั่งซื้อ",                                // 泰文
+            "장바구니", "배송", "가격", "구매",                                     // 韓文
+            "カート", "送料", "価格", "購入", "在庫"                                // 日文
     };
     private static final int SHOPPING_WORDS_PER_PAGE = 3;
 
@@ -563,7 +574,12 @@ public class SearchKeywordCommand extends AbstractCommand {
      */
     private static final String[] PRODUCT_TITLE_WORDS = {
             "比價", "價格", "售價", "特價", "免運", "現貨", "限定", "正版", "周邊", "週邊", "特典", "開箱",
-            "官方授權", "購買", "團購", "預購"
+            "官方授權", "購買", "團購", "預購",
+            "price", "buy", "for sale", "on sale", "free shipping", "merch",        // 英文
+            "precio", "comprar", "envío gratis", "oferta",                          // 西班牙文
+            "ราคา", "ลดราคา", "ส่งฟรี", "สั่งซื้อ",                                 // 泰文
+            "가격", "할인", "무료배송", "최저가", "굿즈",                            // 韓文
+            "価格", "送料無料", "通販", "グッズ"                                     // 日文
     };
 
     /**
@@ -575,7 +591,7 @@ public class SearchKeywordCommand extends AbstractCommand {
 
     /** 這個網頁是不是商品頁：正文有 3 個以上購物詞，或標題/摘要有明顯的商品詞或規格寫法 */
     static boolean isProductPage(Node root) {
-        String head = root.getTitle() + " " + root.getSnippet();
+        String head = (root.getTitle() + " " + root.getSnippet()).toLowerCase(Locale.ROOT);
         if (Arrays.stream(PRODUCT_TITLE_WORDS).anyMatch(head::contains)) return true;
         if (PRODUCT_TITLE_PATTERN.matcher(root.getTitle()).find()) return true;
         return looksLikeShoppingPage(head + " " + root.getBody());
@@ -584,9 +600,10 @@ public class SearchKeywordCommand extends AbstractCommand {
     /** 這段文字看起來是不是購物頁面 */
     static boolean looksLikeShoppingPage(String text) {
         if (text == null) return false;
+        text = text.toLowerCase(Locale.ROOT);
         int hits = 0;
         for (String w : SHOPPING_WORDS) {
-            if (text.contains(w) && ++hits >= SHOPPING_WORDS_PER_PAGE) return true;
+            if (text.contains(w.toLowerCase(Locale.ROOT)) && ++hits >= SHOPPING_WORDS_PER_PAGE) return true;
         }
         return false;
     }

@@ -12,7 +12,11 @@ public class Ranker {
     /** 電影資料網站：分數 ×2，另外 +30（就算網頁抓不到內容也能往前排） */
     private static final String[] MOVIE_SITES = {
             "atmovies.com.tw", "movie.douban.com", "imdb.com", "wikipedia.org",
-            "themoviedb.org", "letterboxd.com", "mtime.com", "1905.com", "catchplay.com"
+            "themoviedb.org", "letterboxd.com", "mtime.com", "1905.com", "catchplay.com",
+            "rottentomatoes.com", "metacritic.com",            // 英文
+            "filmaffinity.com", "sensacine.com",               // 西班牙文
+            "movie.naver.com", "cine21.com", "kmdb.or.kr",     // 韓文
+            "eiga.com", "filmarks.com", "movies.yahoo.co.jp"   // 日文
     };
     private static final double MOVIE_FACTOR = 2.0;
     private static final double MOVIE_BONUS = 30.0;
