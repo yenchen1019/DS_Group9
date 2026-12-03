@@ -32,6 +32,7 @@ public class Main {
                 case "--config": configPath = args[++i]; break;
                 case "--tree": showTree = true; break;
                 case "--quiet": verbose = false; break;
+                case "--no-expand": options.expand = false; break;
                 case "-h": case "--help": printHelp(); return;
                 default:
                     if (query.length() > 0) query.append(' ');
@@ -119,6 +120,7 @@ public class Main {
                 + "  --tree         顯示每個網站的子網頁樹與各節點關鍵字次數\n"
                 + "  --timeout N    單一網頁下載逾時秒數（預設 8）\n"
                 + "  --config 路徑  設定檔（預設 config.properties）\n"
-                + "  --quiet        不顯示處理過程");
+                + "  --quiet        不顯示處理過程\n"
+                + "  --no-expand    不做語意分析與第二次搜尋（每次查詢只用 1 次搜尋 API 額度）");
     }
 }

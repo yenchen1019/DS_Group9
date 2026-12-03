@@ -89,7 +89,9 @@ public class SearchKeywordCommand extends AbstractCommand {
             // ================== 第 2 階段：語意分析與擴展搜尋 ==================
             List<Tree> secondPassTrees = new ArrayList<>();
             
-            if (!firstPassRanked.isEmpty()) {
+            if (!options.expand) {
+                log.accept("【語意分析】已關閉擴展搜尋（--no-expand），只用第一次搜尋的結果。");
+            } else if (!firstPassRanked.isEmpty()) {
                 log.accept("【語意分析】開始從初步結果擷取延伸關鍵字...");
                 List<String> extendedTerms = SemanticAnalyzer.extractExtendedKeywords(firstPassRanked, keywords, 2);
 
@@ -108,8 +110,9 @@ public class SearchKeywordCommand extends AbstractCommand {
                     String extendedQuery = searchQuery + " " + String.join(" ", extendedTerms);
                     log.accept("【擴展搜尋】送出搜尋：「" + extendedQuery + "」");
                     
+                    // 用正規化後的網址比對，「https://a.com/x」和「https://a.com/x/」才會被當成同一頁
                     Set<String> seenUrls = firstPassTrees.stream()
-                            .map(t -> t.getRoot().getUrl()).collect(Collectors.toSet());
+                            .map(t -> urlKey(t.getRoot().getUrl())).collect(Collectors.toSet());
                             
                     secondPassTrees = performSearchPass(extendedQuery, extendedMatcher, extendedCategories, seenUrls);
 
@@ -224,7 +227,7 @@ public class SearchKeywordCommand extends AbstractCommand {
         if(candidates.isEmpty()) return parsedTrees;
         
         List<Node> newCandidates = candidates.stream()
-                .filter(n -> !seenUrls.contains(n.getUrl()))
+                .filter(n -> !seenUrls.contains(urlKey(n.getUrl())))
                 .collect(Collectors.toList());
                 
         if(newCandidates.isEmpty()) return parsedTrees;
@@ -316,6 +319,12 @@ public class SearchKeywordCommand extends AbstractCommand {
         if (title == null) return "";
         String main = title.split("\\s+[-|｜–—]\\s+")[0];
         return main.replaceAll("[^\\p{L}\\p{Nd}]", "").toLowerCase(Locale.ROOT);
+    }
+
+    /** 比對用的網址：正規化失敗時用原本的網址 */
+    private String urlKey(String url) {
+        String key = urlFilter.normalize(url);
+        return key == null ? url : key;
     }
 
     private List<Node> dedupe(List<Node> nodes) {

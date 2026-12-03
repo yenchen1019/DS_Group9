@@ -41,6 +41,7 @@ java -cp out Main 狗
 | `--timeout N` | 單一網頁下載逾時秒數 | 8 |
 | `--config 路徑` | 設定檔位置 | `config.properties` |
 | `--quiet` | 不顯示處理過程 | 關閉 |
+| `--no-expand` | 不做語意分析與第二次搜尋，每次查詢只用 1 次搜尋 API 額度（展示、大量測試時省額度） | 關閉 |
 
 ## ⚙️ 設定搜尋 API
 

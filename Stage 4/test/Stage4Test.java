@@ -15,6 +15,7 @@ public class Stage4Test {
     public static void main(String[] args) throws Exception {
         testQueryProcessor();
         testTermMatcher();
+        testStage4();
         testPipeline();
         System.out.println(failures == 0 ? "\n全部測試通過" : "\n失敗 " + failures + " 項");
         System.exit(failures == 0 ? 0 : 1);
@@ -47,6 +48,8 @@ public class Stage4Test {
         pages.put("/movie/review", page("影評", "影評：狗狗演技很好，推薦。"));
         pages.put("/movie/cast", page("演員", "主演名單"));
         pages.put("/pet", page("養狗須知", "狗 狗 狗 飼料與疫苗"));
+        pages.put("/short", page("狗", "這是一部關於狗的電影介紹頁面，內容完全正常。"));
+        pages.put("/blank", "<html><head></head><body><div id=\"app\"></div></body></html>");
 
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/", ex -> {
@@ -84,11 +87,90 @@ public class Stage4Test {
             // 手算根頁分數：標題+摘要+正文中 狗×3(查詢詞+5)、電影×3(核心詞+10)、導演×1(核心詞+10)、拍攝×1(+3)、影評×1(+1)
             check("根頁分數", round(first.getRoot().getSum()), 3 * 5 + 3 * 10 + 10 + 3 + 1.0);
 
+            HtmlHandler h = new HtmlHandler(5);
+            check("標題只有一個字也能讀取", canFetch(h, base + "/short"), true);
+            check("沒標題又沒文字的網頁視為無效", canFetch(h, base + "/blank"), false);
+
+            SearchOptions noExpand = new SearchOptions();
+            noExpand.expand = false;
+            SearchResult r2 = ViewControl.getInstance().onSearch("狗", noExpand, null);
+            check("--no-expand 也能正常排序", r2.ranked().get(0).getRoot().getUrl(), base + "/movie");
+
             SearchOptions filtered = new SearchOptions();
             filtered.filter = "導演";
             check("篩選條件", ViewControl.getInstance().onSearch("狗", filtered, null).ranked().size(), 1);
         } finally {
             server.stop(0);
+        }
+    }
+
+    /** Stage 4 新功能：拆字擦邊、擦邊過濾、人名判斷、評分係數、語意分析、標題去重 */
+    static void testStage4() {
+        QueryProcessor qp = new QueryProcessor(new KeywordDictionary());
+
+        // 拆字擦邊：只拆不在字典裡、2 字以上的查詢詞，虛字不拆
+        check("拆字：有狗的動畫電影 不拆", SearchKeywordCommand.charsToSplit(qp.parse("有狗的動畫電影")), List.of());
+        check("拆字：桌墊 → 桌、墊", SearchKeywordCommand.charsToSplit(qp.parse("桌墊")), List.of("桌", "墊"));
+        check("拆字：引號內的虛字不拆", SearchKeywordCommand.charsToSplit(qp.parse("\"狗的一生\"")), List.of("狗", "生"));
+
+        // 擦邊過濾用的詞
+        check("擦邊詞：有狗的動畫電影", SearchKeywordCommand.borderlineTerms(qp.parse("有狗的動畫電影")), List.of("狗"));
+        check("擦邊詞：桌墊", SearchKeywordCommand.borderlineTerms(qp.parse("桌墊")), List.of("桌墊", "桌", "墊"));
+        check("擦邊詞：動畫電影", SearchKeywordCommand.borderlineTerms(qp.parse("動畫電影")), List.of("動畫"));
+        check("擦邊詞：只有核心詞不過濾", SearchKeywordCommand.borderlineTerms(qp.parse("電影")), List.of());
+
+        // 人名判斷
+        check("人名：郁方", qp.buildSearchQuery("郁方", qp.parse("郁方")), "郁方 電影作品 主演");
+        check("人名：歐陽娜娜", qp.buildSearchQuery("歐陽娜娜", qp.parse("歐陽娜娜")), "歐陽娜娜 電影作品 主演");
+        check("非人名：桌墊", qp.buildSearchQuery("桌墊", qp.parse("桌墊")), "桌墊 電影");
+        check("非人名：龍貓", qp.buildSearchQuery("龍貓", qp.parse("龍貓")), "龍貓 電影");
+
+        // 評分：電影詞每頁最多算 10 次；沒命中查詢詞時電影分打折
+        Map<String, KeywordCategory> cats = new LinkedHashMap<>();
+        cats.put("狗", KeywordCategory.QUERY);
+        cats.put("寵物", KeywordCategory.EXTENDED);
+        cats.put("電影", KeywordCategory.CORE);
+        TermMatcher tm = new TermMatcher(cats.keySet());
+        String movies = "電影".repeat(15);
+        check("評分：命中查詢詞，電影詞最多算 10 次", pageScore(tm, cats, "狗" + movies), 5 + 10 * 10.0);
+        check("評分：只命中延伸詞，電影分 ×0.6", pageScore(tm, cats, "寵物" + movies), 2 + 10 * 10 * 0.6);
+        check("評分：都沒命中，電影分 ×0.3", pageScore(tm, cats, movies), 10 * 10 * 0.3);
+        check("評分：查詢詞不設上限", pageScore(tm, cats, "狗".repeat(20)), 20 * 5.0);
+
+        // 語意分析：殘字、單字關鍵字、《片名》
+        UrlFilter uf = new UrlFilter(new HtmlHandler(5));
+        List<Tree> trees = new ArrayList<>();
+        String[][] fake = {
+                {"https://a.example/1", "4部寵物電影《為了與你相遇》最好哭", "為了與你相遇講述寵物狗的冒險喜劇"},
+                {"https://b.example/2", "十大狗狗電影：為了與你相遇", "《為了與你相遇》寵物冒險喜劇，還有桌遊"},
+                {"https://c.example/3", "桌遊改編寵物電影", "桌遊冒險喜劇動畫"}};
+        for (String[] f : fake) trees.add(new Tree(new Node(f[1], f[0], f[2]), uf));
+        List<Keyword> kws = qp.parse("有狗的動畫電影");
+        kws.add(new Keyword("桌", KeywordCategory.EXTENDED, 0));
+        List<String> ext = SemanticAnalyzer.extractExtendedKeywords(trees, kws, 10);
+        check("語意分析：不出現殘字「了與你」", ext.contains("了與你"), false);
+        check("語意分析：被長詞包含的「冒險喜」淘汰", ext.contains("冒險喜"), false);
+        check("語意分析：《片名》整個當延伸詞", ext.contains("為了與你相遇"), true);
+        check("語意分析：單字關鍵字不會擋掉「桌遊」", ext.contains("桌遊"), true);
+
+        // 標題去重用的比對字串
+        check("標題去重：去掉結尾網站名",
+                SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm) - 全電商"),
+                SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm)"));
+    }
+
+    static double pageScore(TermMatcher tm, Map<String, KeywordCategory> cats, String text) {
+        Node n = new Node(text, "https://x.example/", "");
+        n.buildKeywords(tm, cats);
+        return round(n.calculateSum());
+    }
+
+    static boolean canFetch(HtmlHandler h, String url) {
+        try {
+            h.fetch(url);
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 

@@ -43,6 +43,9 @@ public class HtmlHandler {
         return fetch(url).html();
     }
 
+    /** 沒有標題時，正文至少要有幾個字才算有效網頁 */
+    private static final int MIN_BODY_CHARS = 20;
+
     public Page fetch(String url) throws IOException, InterruptedException {
         HttpResponse<InputStream> res = send(url, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5");
         String type = res.headers().firstValue("Content-Type").orElse("").toLowerCase(Locale.ROOT);
@@ -54,10 +57,10 @@ public class HtmlHandler {
         byte[] bytes = readLimited(res.body());
         String html = decode(bytes, type);
         
-        // 增加這段驗證邏輯，過濾無效標題或動態渲染的網頁
-        String title = getPageName(html);
-        if (title.isEmpty() || title.length() < 2) {
-             throw new IOException("網頁缺乏有效標題，可能為動態渲染或反爬蟲頁面");
+        // 過濾動態渲染或反爬蟲頁面：沒有標題、而且正文幾乎沒有文字，才當作無效網頁
+        // （只看標題長度會誤殺標題只有一個字、或沒寫 <title> 但內容正常的網頁）
+        if (getPageName(html).isEmpty() && getBody(html).strip().length() < MIN_BODY_CHARS) {
+            throw new IOException("網頁沒有標題也幾乎沒有文字，可能為動態渲染或反爬蟲頁面");
         }
 
         return new Page(res.uri().toString(), html);

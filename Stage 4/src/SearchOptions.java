@@ -7,4 +7,5 @@ public class SearchOptions {
     public int timeoutSeconds = 8;  // 單一網頁下載逾時
     public int siteTimeoutSeconds = 30; // 單一網站（整棵樹）處理逾時
     public String filter;           // 篩選條件，例如「動畫」或「2024」
+    public boolean expand = true;   // 是否做語意分析與第二次擴展搜尋（關掉可省一半搜尋 API 額度）
 }
