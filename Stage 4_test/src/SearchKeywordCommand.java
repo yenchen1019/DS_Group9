@@ -58,6 +58,9 @@ public class SearchKeywordCommand extends AbstractCommand {
             // 只拆「沒命中字典的查詢詞」(QUERY，且 2 字以上)，例如「桌墊」→ 桌/墊。
             // QueryProcessor.parse() 已經切掉「的、有、和」等連接詞，字典詞(電影、動畫…)也不會被拆，
             // 再用 FILLER_CHARS 擋掉漏網的虛字，避免「的」這種字在網頁裡出現幾百次而灌分。
+            // 擦邊過濾用的詞：要在 keywords 加入單字/延伸詞「之前」先算好
+            List<String> relatedTerms = borderlineTerms(keywords);
+
             for (String single : charsToSplit(keywords)) {
                 initialCategories.putIfAbsent(single, KeywordCategory.EXTENDED);
                 // 加入 keywords 列表，讓終端機能印出命中次數
@@ -73,7 +76,7 @@ public class SearchKeywordCommand extends AbstractCommand {
             
             // 【關鍵修改 2：寬鬆的擦邊過濾】只要命中任何一個字元就保留
             for (Tree t : firstPassTrees) {
-                if (isBorderlineRelated(t, rawQuery)) {
+                if (isBorderlineRelated(t, relatedTerms)) {
                     boManager.add(t);
                 } else {
                     log.accept("淘汰完全無關網頁：連擦邊字都沒有 (" + t.getRoot().getUrl() + ")");
@@ -128,10 +131,10 @@ public class SearchKeywordCommand extends AbstractCommand {
             boManager.clear();
             
             for (Tree t : firstPassTrees) {
-                if (isBorderlineRelated(t, rawQuery)) boManager.add(t);
+                if (isBorderlineRelated(t, relatedTerms)) boManager.add(t);
             }
             for (Tree t : secondPassTrees) {
-                if (isBorderlineRelated(t, rawQuery)) boManager.add(t);
+                if (isBorderlineRelated(t, relatedTerms)) boManager.add(t);
             }
             
             List<Tree> finalRanked = ranker.rank(boManager.getBo());
@@ -169,21 +172,37 @@ public class SearchKeywordCommand extends AbstractCommand {
         return new ArrayList<>(out);
     }
 
-    /** 判斷網頁是否與原查詢有「擦邊」關係 */
-    private boolean isBorderlineRelated(Tree tree, String rawQuery) {
-        String q = rawQuery.replaceAll("[^\\p{L}\\p{Nd}]", "").toLowerCase(Locale.ROOT);
-        if (q.isEmpty()) return true; // 如果全符號或表情貼，不強制過濾，交給分數決定
+    /**
+     * 擦邊過濾要檢查的詞：
+     * - 有沒命中字典的查詢詞(QUERY)：用查詢詞本身 + 拆出來的單字（例如 桌墊、桌、墊）
+     * - 查詢全是字典詞（例如「動畫電影」）：用核心詞以外的字典詞（動畫）
+     * - 只剩核心詞（例如「電影」）：回傳空清單，不過濾
+     * 不再用原始查詢的每個字，避免「的」「有」讓所有網頁都過關。
+     */
+    static List<String> borderlineTerms(List<Keyword> keywords) {
+        Set<String> terms = new LinkedHashSet<>();
+        for (Keyword k : keywords) {
+            if (k.getCategory() == KeywordCategory.QUERY) terms.add(k.getName().toLowerCase(Locale.ROOT));
+        }
+        if (!terms.isEmpty()) {
+            terms.addAll(charsToSplit(keywords));
+        } else {
+            for (Keyword k : keywords) {
+                if (k.getCategory() != KeywordCategory.CORE) terms.add(k.getName().toLowerCase(Locale.ROOT));
+            }
+        }
+        return new ArrayList<>(terms);
+    }
+
+    /** 判斷網頁是否與原查詢有「擦邊」關係：任一頁面命中任一個擦邊詞就保留 */
+    private static boolean isBorderlineRelated(Tree tree, List<String> relatedTerms) {
+        if (relatedTerms.isEmpty()) return true; // 沒有可檢查的詞，不強制過濾，交給分數決定
 
         for (Node n : tree.toList()) {
-            String text = (n.getTitle() + n.getSnippet() + n.getBody()).toLowerCase(Locale.ROOT);
-            if (text.contains(q)) return true; // 完整命中
-            
-            // 只要命中任何一個中文字，就算擦邊過關
-            for (int i = 0; i < q.length(); i++) {
-                char c = q.charAt(i);
-                if (String.valueOf(c).matches("[\\u4e00-\\u9fa5]") && text.indexOf(c) >= 0) {
-                    return true;
-                }
+            String text = (Objects.toString(n.getTitle(), "") + " " + Objects.toString(n.getSnippet(), "")
+                    + " " + Objects.toString(n.getBody(), "")).toLowerCase(Locale.ROOT);
+            for (String term : relatedTerms) {
+                if (text.contains(term)) return true;
             }
         }
         return false;

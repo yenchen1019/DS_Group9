@@ -102,8 +102,14 @@ public class SemanticAnalyzer {
         return str.matches("\\d+");
     }
 
+    /**
+     * 是否和已有的關鍵字重複（互相包含）。
+     * 單字關鍵字（擦邊拆出來的「桌」「墊」）不參與比對：
+     * 否則任何含有該字的詞（桌遊、影評…）都會被誤排除，導致抓不到延伸詞。
+     */
     private static boolean isExisting(String term, Set<String> existingNames) {
         for (String ex : existingNames) {
+            if (ex.codePointCount(0, ex.length()) < 2) continue;
             if (ex.contains(term) || term.contains(ex)) return true;
         }
         return false;
