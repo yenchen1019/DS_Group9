@@ -16,6 +16,33 @@ public class SemanticAnalyzer {
         "百科", "維基", "維基百科", "自由", "首頁", "分類", "編輯", "導覽", "搜尋", "閱讀", "檢視", "作品", "主演"
     );
 
+    /**
+     * 一般詞：到處都會出現、跟查詢的主題無關的詞。它們常常出現在不同網域，會通過跨網域驗證，
+     * 所以要另外擋掉，否則像「原因」「人知」（不為人知）會被選成延伸詞，把第二次搜尋帶偏。
+     * 只擋「完全相同」的詞：「時間旅行」這種含有一般詞、但本身有意義的詞照常保留。
+     */
+    static final Set<String> GENERIC_TERMS = Set.of(
+        // 疑問、說明
+        "原因", "理由", "方法", "方式", "問題", "答案", "結果", "過程", "情況", "狀況", "意思", "什麼", "怎麼",
+        "為什麼", "如何", "是否", "到底", "究竟",
+        // 時間
+        "時候", "時間", "今天", "昨天", "明天", "現在", "以前", "之前", "之後", "以後", "目前", "最近", "當時",
+        "後來", "最後", "開始", "終於", "已經", "一直", "每天", "今年", "去年", "近年",
+        // 人稱、指示
+        "大家", "自己", "我們", "你們", "他們", "她們", "這個", "那個", "這些", "那些", "這部", "那部", "這樣",
+        "那樣", "其中", "一些", "所有", "其他", "其實",
+        // 連接、程度
+        "因為", "所以", "如果", "雖然", "但是", "而且", "還是", "只是", "不是", "沒有", "可能", "應該", "一定",
+        "真的", "非常", "特別", "比較", "更多", "以及", "包括", "例如", "甚至", "然後", "不過",
+        // 一般動詞
+        "知道", "認為", "表示", "發現", "成為", "進行", "使用", "提供", "需要", "希望", "覺得", "看到", "看看",
+        "分享", "介紹", "整理", "告訴", "了解", "喜歡",
+        // 網頁常見字
+        "相關", "內容", "資訊", "文章", "網站", "官方", "最新", "全部", "查看", "更新", "留言", "下載", "登入",
+        "會員", "首頁", "點擊", "連結", "來源", "版權",
+        // 切片常見的成語片段（不為人知、鮮為人知、無人知曉）
+        "人知", "為人", "知曉");
+
     /** 書名號裡的片名，2～12 字 */
     private static final Pattern BOOK_TITLE = Pattern.compile("《([^》]{2,12})》");
 
@@ -115,6 +142,7 @@ public class SemanticAnalyzer {
                         if (!isNumeric(term) 
                             && !term.matches("[a-z0-9]+") 
                             && !STOPWORDS.contains(term) 
+                            && !GENERIC_TERMS.contains(term)
                             && !hasFillerEdge(term)
                             && !badEdge(term, lang)                   // 日文助詞、泰文上下標符號切壞的片段
                             && !term.matches(".*[a-z0-9].*")          // 中英混在一起的殘字（物mov）
@@ -202,7 +230,8 @@ public class SemanticAnalyzer {
                 for (int len = 2; len <= Math.min(part.length(), maxLen); len++) {
                     for (int j = 0; j <= part.length() - len; j++) {
                         String term = part.substring(j, j + len);
-                        if (!STOPWORDS.contains(term) && !hasFillerEdge(term) && !badEdge(term, lang)
+                        if (!STOPWORDS.contains(term) && !GENERIC_TERMS.contains(term)
+                                && !hasFillerEdge(term) && !badEdge(term, lang)
                                 && !term.matches(".*[a-z0-9].*") && !containsAny(term, alwaysSearched)
                                 && !cutsThrough(part, j, len, alwaysSearched)) {
                             tf.merge(term, 1, Integer::sum);
@@ -314,7 +343,8 @@ public class SemanticAnalyzer {
                 continue;
             }
             String term = run.toString().toLowerCase(Locale.ROOT);
-            if (term.length() >= 2 && !STOPWORDS.contains(term) && !containsAny(term, alwaysSearched)
+            if (term.length() >= 2 && !STOPWORDS.contains(term) && !GENERIC_TERMS.contains(term)
+                    && !containsAny(term, alwaysSearched)
                     && !isExisting(term, existingNames)) {
                 addCandidate(term, domain, termFrequency, domainFrequency);
             }

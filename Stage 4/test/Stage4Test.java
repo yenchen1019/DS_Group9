@@ -250,6 +250,16 @@ public class Stage4Test {
                 new Tree(new Node("必看狗狗電影", "https://r.example/2", "狗狗電影清單"), uf));
         check("語意分析：不出現切到「電影」一半的片段（狗狗電）",
                 SemanticAnalyzer.extractExtendedKeywords(dogTrees, qp.parse("狗"), 10).contains("狗狗電"), false);
+        // 一般詞：「原因」「人知」出現在不同網域也不當延伸詞；有意義的「中阮」照常保留
+        List<Tree> shenTrees = List.of(
+                new Tree(new Node("申惟旻 中阮演出", "https://s1.example/1", "不為人知的原因，中阮獨奏"), uf),
+                new Tree(new Node("中阮/申惟旻 高手觀摩", "https://s2.example/2", "鮮為人知的原因"), uf),
+                new Tree(new Node("申惟旻 中阮", "https://s3.example/3", "原因揭曉"), uf));
+        List<String> shenExt = SemanticAnalyzer.extractExtendedKeywords(shenTrees, qp.parse("申惟旻"), 10);
+        check("語意分析：一般詞「原因」不當延伸詞", shenExt.contains("原因"), false);
+        check("語意分析：成語片段「人知」不當延伸詞", shenExt.contains("人知"), false);
+        check("語意分析：有意義的「中阮」照常保留", shenExt.contains("中阮"), true);
+        check("一般詞只擋完全相同的詞：「時間旅行」不算一般詞", SemanticAnalyzer.GENERIC_TERMS.contains("時間旅行"), false);
 
         // 電影周邊：作品/角色與周邊詞會加分；購物頁面判斷
         KeywordDictionary dict = new KeywordDictionary();
