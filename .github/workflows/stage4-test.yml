@@ -1,0 +1,32 @@
+# GitHub Actions：每次 push 或開 Pull Request 到 main，自動編譯並執行 Stage 4 的離線測試。
+# 測試失敗時 GitHub 上的 commit 旁會出現紅色 ✗，點進去可以看到哪一項沒過。
+# 測試只用本機假網站，不需要搜尋 API 金鑰，也不花額度。
+name: Stage 4 測試
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Stage 4/**"
+      - ".github/workflows/stage4-test.yml"
+  pull_request:
+    paths:
+      - "Stage 4/**"
+  workflow_dispatch:   # 也可以在 GitHub 的 Actions 頁面手動執行
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取得程式碼
+        uses: actions/checkout@v4
+
+      - name: 安裝 Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: 編譯並執行離線測試
+        working-directory: "Stage 4"
+        run: bash run.sh test
