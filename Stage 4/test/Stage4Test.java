@@ -224,6 +224,22 @@ public class Stage4Test {
         check("評分：都沒命中，電影分 ×0.3", pageScore(tm, cats, movies), 10 * 10 * 0.3);
         check("評分：只命中拆字，電影分 ×0.3", pageScore(tm, cats, "吸" + movies), 2 + 10 * 10 * 0.3);
         check("評分：查詢詞不設上限", pageScore(tm, cats, "狗".repeat(20)), 20 * 5.0);
+        // 標題加權：出現在標題的關鍵字一次算 3 次（多算 TITLE_BONUS = 2 次）
+        check("標題加權：關鍵字在摘要", pageScore(tm, cats, "", "狗 電影"), 5 + 10.0);
+        check("標題加權：同樣的關鍵字在標題，分數 ×3", pageScore(tm, cats, "狗 電影", ""), (5 + 10) * 3.0);
+        check("標題加權：標題和摘要都有，各自計算", pageScore(tm, cats, "電影", "狗 電影"), 5 + 10 * 2 + 10 * 2.0);
+        // 負面詞：盜版、博弈網站扣分，不受相關係數打折，最低 0 分
+        KeywordDictionary zhDict = new KeywordDictionary();
+        check("負面詞：免費線上看是負面詞", zhDict.lookup("免費線上看"), KeywordCategory.NEGATIVE);
+        check("負面詞：單獨的「線上看」不是負面詞", zhDict.contains("線上看"), false);
+        Map<String, KeywordCategory> negCats = new LinkedHashMap<>(cats);
+        negCats.put("導演", KeywordCategory.CORE);
+        negCats.put("主演", KeywordCategory.CORE);
+        negCats.put("免費線上看", KeywordCategory.NEGATIVE);
+        TermMatcher negTm = new TermMatcher(negCats.keySet());
+        check("負面詞：每次扣 15 分", pageScore(negTm, negCats, "狗 電影 導演 主演 免費線上看"), 5 + 30 - 15.0);
+        check("負面詞：扣到最低 0 分", pageScore(negTm, negCats, "電影 免費線上看 免費線上看 免費線上看"), 0.0);
+        check("負面詞：使用者自己搜的負面詞當查詢詞", qp.parse("博弈").get(0).getCategory(), KeywordCategory.QUERY);
 
         // 語意分析：殘字、單字關鍵字、《片名》
         UrlFilter uf = new UrlFilter(new HtmlHandler(5));
@@ -433,8 +449,13 @@ public class Stage4Test {
         return t;
     }
 
+    /** 文字放在摘要（不是標題），測試一般的計分規則；標題加權另外測 */
     static double pageScore(TermMatcher tm, Map<String, KeywordCategory> cats, String text) {
-        Node n = new Node(text, "https://x.example/", "");
+        return pageScore(tm, cats, "", text);
+    }
+
+    static double pageScore(TermMatcher tm, Map<String, KeywordCategory> cats, String title, String snippet) {
+        Node n = new Node(title, "https://x.example/", snippet);
         n.buildKeywords(tm, cats);
         return round(n.calculateSum());
     }

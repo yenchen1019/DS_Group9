@@ -55,7 +55,10 @@ public class QueryProcessor {
         for (String t : tokenize(normalize(input))) {
             String key = t.toLowerCase(Locale.ROOT);
             if (!result.containsKey(key)) {
-                result.put(key, new Keyword(dictionary.canonical(t), dictionary.lookup(t)));
+                // 使用者自己輸入的負面詞（例如想找賭片而搜「博弈」）當成查詢詞，不扣分
+                KeywordCategory c = dictionary.lookup(t);
+                if (c == KeywordCategory.NEGATIVE) c = KeywordCategory.QUERY;
+                result.put(key, new Keyword(dictionary.canonical(t), c));
             }
         }
         if (result.isEmpty() && !normalize(input).isEmpty()) {

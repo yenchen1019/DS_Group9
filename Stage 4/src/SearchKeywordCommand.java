@@ -67,7 +67,11 @@ public class SearchKeywordCommand extends AbstractCommand {
             // ================== 建立計分字典 (支援擦邊拆字) ==================
             Map<String, KeywordCategory> initialCategories = new LinkedHashMap<>();
             dictionary.entries().forEach(initialCategories::put);
-            for (Keyword k : keywords) initialCategories.putIfAbsent(k.getName(), k.getCategory());
+            for (Keyword k : keywords) {
+                // 使用者搜的詞本身是負面詞時（搜「博弈」），網頁裡的這個詞要加分，不能扣分
+                if (initialCategories.get(k.getName()) == KeywordCategory.NEGATIVE) initialCategories.put(k.getName(), k.getCategory());
+                else initialCategories.putIfAbsent(k.getName(), k.getCategory());
+            }
             
             // 【關鍵修改 1：自動拆字擦邊加分】
             // 只拆「沒命中字典的查詢詞」(QUERY，且 2 字以上)，例如「桌墊」→ 桌/墊。
@@ -307,7 +311,9 @@ public class SearchKeywordCommand extends AbstractCommand {
             terms.addAll(charsToSplit(keywords));
         } else {
             for (Keyword k : keywords) {
-                if (k.getCategory() != KeywordCategory.CORE) terms.add(k.getName().toLowerCase(Locale.ROOT));
+                if (k.getCategory() != KeywordCategory.CORE && k.getCategory() != KeywordCategory.NEGATIVE) {
+                    terms.add(k.getName().toLowerCase(Locale.ROOT));
+                }
             }
         }
         return new ArrayList<>(terms);
@@ -713,7 +719,7 @@ public class SearchKeywordCommand extends AbstractCommand {
         Set<KeywordCategory> categories = EnumSet.noneOf(KeywordCategory.class);
         for (Keyword k : root.getKeywords()) {
             switch (k.getCategory()) {
-                case QUERY, EXTENDED, SPLIT, MERCH -> { }
+                case QUERY, EXTENDED, SPLIT, MERCH, NEGATIVE -> { }
                 default -> {
                     hits += k.getCount();
                     categories.add(k.getCategory());
