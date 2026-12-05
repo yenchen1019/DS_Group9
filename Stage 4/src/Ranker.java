@@ -50,6 +50,18 @@ public class Ranker {
         return score;
     }
 
+    /** 網站加權的說明（分數說明用）；沒有加權時回傳空字串 */
+    public static String siteRule(String url) {
+        String host = hostOf(url);
+        if (matches(host, MOVIE_SITES)) return "電影資料網站 ×" + fmt(MOVIE_FACTOR) + " + " + fmt(MOVIE_BONUS);
+        if (matches(host, NEWS_SITES)) return "新聞八卦網站 ×" + fmt(NEWS_FACTOR);
+        return "";
+    }
+
+    private static String fmt(double d) {
+        return d == Math.floor(d) ? String.valueOf((long) d) : String.valueOf(d);
+    }
+
     /** 是不是電影資料網站（開眼、豆瓣、IMDb、維基百科…） */
     public static boolean isMovieSite(String url) { return matches(hostOf(url), MOVIE_SITES); }
 

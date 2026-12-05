@@ -21,6 +21,8 @@ public class Node {
     private List<Keyword> keywords = new ArrayList<>();
     private Map<String, Integer> titleCounts = new HashMap<>();   // 每個關鍵字在標題出現的次數
     private double sum;
+    // 分數說明（calculateSum 時記下，各部分加起來 = sum；給畫面顯示「為什麼這個分數」）
+    private double partTopic, partMovie, partTitle, partNegative, partFactor = 1.0;
     private boolean accessible;
     private boolean queryRequired;   // 使用者的查詢中有沒有「查詢詞」(QUERY)
 
@@ -112,23 +114,35 @@ public class Node {
      *   讓「跟查詢主題有關」比「電影詞很多」更重要。查詢全是字典詞（例如「動畫電影」）時一律 ×1。
      */
     public double calculateSum() {
-        double topic = 0, movie = 0, negative = 0;
+        double topic = 0, movie = 0, negative = 0, titleTopic = 0, titleMovie = 0;
         boolean hitQuery = false, hitExtended = false;
         for (Keyword k : keywords) {
             int capped = Math.min(k.getCount(), KEYWORD_CAP);
             double title = Math.min(titleCounts.getOrDefault(k.getName(), 0), KEYWORD_CAP) * TITLE_BONUS * k.getWeight();
             switch (k.getCategory()) {
-                case QUERY -> { topic += k.getScore() + title; hitQuery |= k.getCount() > 0; }
-                case EXTENDED -> { topic += capped * k.getWeight() + title; hitExtended |= k.getCount() > 0; }
-                case SPLIT -> topic += capped * k.getWeight() + title;
+                case QUERY -> { topic += k.getScore(); titleTopic += title; hitQuery |= k.getCount() > 0; }
+                case EXTENDED -> { topic += capped * k.getWeight(); titleTopic += title; hitExtended |= k.getCount() > 0; }
+                case SPLIT -> { topic += capped * k.getWeight(); titleTopic += title; }
                 case NEGATIVE -> negative += capped * k.getWeight() + title;
-                default -> movie += capped * k.getWeight() + title;
+                default -> { movie += capped * k.getWeight(); titleMovie += title; }
             }
         }
         double factor = !queryRequired || hitQuery ? 1.0 : hitExtended ? BORDERLINE_FACTOR : NO_TOPIC_FACTOR;
-        sum = Math.max(0, topic + movie * factor + negative);
+        partTopic = topic;
+        partMovie = movie * factor;
+        partTitle = titleTopic + titleMovie * factor;
+        partNegative = negative;
+        partFactor = factor;
+        sum = Math.max(0, partTopic + partMovie + partTitle + partNegative);
         return sum;
     }
+
+    /** 分數說明：主題分（查詢詞、延伸詞、拆字）、電影詞（已乘相關係數）、標題加權、負面詞、相關係數 */
+    public double getTopicPart() { return partTopic; }
+    public double getMoviePart() { return partMovie; }
+    public double getTitlePart() { return partTitle; }
+    public double getNegativePart() { return partNegative; }
+    public double getRelevanceFactor() { return partFactor; }
 
     /** 給篩選條件用：本頁是否包含某個字 */
     public boolean containsText(String term) {

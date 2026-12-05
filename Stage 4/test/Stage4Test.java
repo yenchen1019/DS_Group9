@@ -242,6 +242,28 @@ public class Stage4Test {
         check("負面詞：扣到最低 0 分", pageScore(negTm, negCats, "電影 免費線上看 免費線上看 免費線上看"), 0.0);
         check("負面詞：使用者自己搜的負面詞當查詢詞", qp.parse("博弈").get(0).getCategory(), KeywordCategory.QUERY);
 
+        // 分數說明：各部分加起來等於總分
+        Node expl = new Node("狗 電影", "https://www.imdb.com/title/x", "電影 導演 免費線上看");
+        expl.buildKeywords(negTm, negCats);
+        expl.calculateSum();
+        check("分數說明：查詢相關（狗 ×1）", expl.getTopicPart(), 5.0);
+        check("分數說明：電影詞（電影 ×2、導演 ×1）", expl.getMoviePart(), 30.0);
+        check("分數說明：標題加權（狗、電影在標題，各多算 2 次）", expl.getTitlePart(), (5 + 10) * 2.0);
+        check("分數說明：負面詞", expl.getNegativePart(), -15.0);
+        check("分數說明：各部分加起來 = 單頁分數", round(expl.getTopicPart() + expl.getMoviePart() + expl.getTitlePart()
+                + expl.getNegativePart()), round(expl.getSum()));
+        Tree explTree = new Tree(expl, new UrlFilter(new HtmlHandler(5)));
+        explTree.computeScore();
+        ScoreExplanation se = ScoreExplanation.of(explTree);
+        check("分數說明：電影資料網站的加權", se.siteRule(), "電影資料網站 ×2 + 30");
+        check("分數說明：總分和排名用的分數一致", round(se.total()), round(Ranker.adjustedScore(explTree)));
+        check("分數說明：一行說明", se.summary(),
+                "查詢相關 5 + 電影詞 30 + 標題加權 30 − 負面詞 15 = 首頁 50；電影資料網站 ×2 + 30 → 總分 130");
+        Node noTopic = new Node("", "https://x.example/", "電影 電影");
+        noTopic.buildKeywords(negTm, negCats);
+        noTopic.calculateSum();
+        check("分數說明：沒提到查詢詞時標出相關係數", noTopic.getRelevanceFactor(), 0.3);
+
         // 語意分析：殘字、單字關鍵字、《片名》
         UrlFilter uf = new UrlFilter(new HtmlHandler(5));
         List<Tree> trees = new ArrayList<>();
@@ -539,29 +561,40 @@ public class Stage4Test {
 
     /** Stage 6 評估工具：CSV 讀寫、Precision@5、prompt */
     static void testEvaluate() throws Exception {
-        String[] tricky = {"狗", "ours", "1", "《忠犬小八》, \"經典\"\n第二行", "https://a.example/1", ""};
+        String[] tricky = {"與電影無直接關係的詞", "狗", "ours", "1", "《忠犬小八》, \"經典\"\n第二行", "https://a.example/1", ""};
         Path csv = Files.createTempFile("results", ".csv");
-        Evaluate.writeCsv(csv, List.of(tricky, new String[]{"狗", "direct", "1", "養狗須知", "https://b.example/2", ""}));
+        Evaluate.writeCsv(csv, List.of(tricky, new String[]{"與電影無直接關係的詞", "狗", "direct", "1", "養狗須知", "https://b.example/2", ""}));
         List<String[]> back = Evaluate.readCsv(csv);
         check("評估：CSV 寫入再讀回筆數相同（標題列略過）", back.size(), 2);
-        check("評估：逗號、引號、換行都能正確讀回", back.get(0)[3], tricky[3]);
+        check("評估：逗號、引號、換行都能正確讀回", back.get(0)[4], tricky[4]);
+        Path oldCsv = Files.createTempFile("old", ".csv");
+        Files.writeString(oldCsv, "query,source,rank,title,url,relevant\n狗,ours,1,t,u,1\n");
+        check("評估：舊格式（沒有 category 欄）也讀得懂", Evaluate.readCsv(oldCsv).get(0)[Evaluate.C_RELEVANT], "1");
         check("評估：CSV 有 BOM，Excel 打開中文不亂碼", Files.readAllBytes(csv)[0] == (byte) 0xEF, true);
 
         List<String[]> rows = new ArrayList<>();
         // 本系統：查詢 A 相關 4/5，查詢 B 相關 3/5 → 平均 0.7；直接搜尋：A 1/5、B 2/5 → 平均 0.3
         int[][] ours = {{1, 1, 1, 1, 0}, {1, 1, 1, 0, 0}}, direct = {{1, 0, 0, 0, 0}, {1, 1, 0, 0, 0}};
-        String[] qs = {"A", "B"};
+        String[] qs = {"A", "B"}, cats = {"電影名稱", "劇情描述"};
         for (int q = 0; q < 2; q++) {
             for (int i = 0; i < 5; i++) {
-                rows.add(new String[]{qs[q], "ours", String.valueOf(i + 1), "t", "u", String.valueOf(ours[q][i])});
-                rows.add(new String[]{qs[q], "direct", String.valueOf(i + 1), "t", "u", String.valueOf(direct[q][i])});
+                rows.add(new String[]{cats[q], qs[q], "ours", String.valueOf(i + 1), "t", "u", String.valueOf(ours[q][i])});
+                rows.add(new String[]{cats[q], qs[q], "direct", String.valueOf(i + 1), "t", "u", String.valueOf(direct[q][i])});
             }
         }
-        rows.add(new String[]{"A", "chatgpt", "1", "t", "u", ""});   // 沒標記的不算
+        rows.add(new String[]{"電影名稱", "A", "chatgpt", "1", "t", "u", ""});   // 沒標記的不算
         Map<String, Double> p = Evaluate.precisionAtK(rows);
         check("評估：本系統平均 Precision@5", round(p.get("ours")), 0.7);
         check("評估：直接搜尋平均 Precision@5", round(p.get("direct")), 0.3);
         check("評估：沒標記的來源不算", p.containsKey("chatgpt"), false);
+        check("評估：只算「電影名稱」類別", round(Evaluate.precisionAtK(rows, "電影名稱").get("ours")), 0.8);
+        check("評估：只算「劇情描述」類別", round(Evaluate.precisionAtK(rows, "劇情描述").get("direct")), 0.4);
+
+        List<String[]> qsParsed = Evaluate.parseQueries(List.of("# 註解", "## 電影名稱", "鋼鐵人", "", "## 劇情描述", "會轉世的狗"));
+        check("題庫：讀到 2 個查詢（註解、空行略過）", qsParsed.size(), 2);
+        check("題庫：「## 類別」套用到下面的查詢", qsParsed.get(1)[0] + "/" + qsParsed.get(1)[1], "劇情描述/會轉世的狗");
+        check("題庫：預設題庫依期中報告的使用者輸入類型分 7 類",
+                Evaluate.parseQueries(List.of(Evaluate.DEFAULT_QUERIES.split("\n"))).stream().map(x -> x[0]).distinct().count(), 7L);
 
         String prompt = Evaluate.prompt("量子力學");
         check("評估：prompt 含查詢詞", prompt.contains("「量子力學」"), true);

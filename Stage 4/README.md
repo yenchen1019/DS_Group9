@@ -156,12 +156,31 @@ Main → ViewControl.onSearch()
 ./run.sh score    # 讀標記好的 eval/results.csv，算出各來源的平均 Precision@5
 ```
 
-1. `./run.sh eval`：每個查詢記下「直接搜尋」（`direct`）和「本系統」（`ours`）的前 5 名，`relevant` 欄留空。沒有 `eval/queries.txt` 時會建立預設的 8 個查詢；評估期間不要改動查詢清單。
+1. `./run.sh eval`：每個查詢記下「直接搜尋」（`direct`）和「本系統」（`ours`）的前 5 名，`relevant` 欄留空。題庫在 `eval/queries.txt`，用 `## 類別` 分組；預設 15 題依期中報告的使用者輸入類型分成 7 類：電影名稱、電影類型、演員與人名、製片公司、劇情描述、與電影無直接關係的詞（狗）、科普或抽象主題。評估期間不要改動題庫。
 2. 把 `eval/prompts.txt` 的 prompt（已寫入本系統的評分規則）貼給 ChatGPT、Gemini、DeepSeek，把它們給的前 5 名加進 `results.csv`，`source` 填 `chatgpt`、`gemini`、`deepseek`。
 3. 隱藏 `source` 欄後由組員判斷每筆是否相關：相關填 `1`、不相關填 `0`。
-4. `./run.sh score`：Precision@5 = 前 5 筆中相關的筆數 ÷ 5，再對所有查詢取平均。
+4. `./run.sh score`：Precision@5 = 前 5 筆中相關的筆數 ÷ 5，再對所有查詢取平均；另外列出各類別的分數，看出哪一類表現好、哪一類還要加強。
 
 `results.csv` 是 UTF-8 加 BOM，用 Excel 或 Google 試算表打開中文不會亂碼。
+
+## 🧾 分數說明
+
+每筆結果都會附上分數是怎麼來的（`ScoreExplanation`），各部分加起來等於排名用的總分：
+
+```text
+分數：查詢相關 5 + 電影詞 30 + 標題加權 30 − 負面詞 15 = 首頁 50；子網頁 +12；電影資料網站 ×2 + 30 → 總分 154
+```
+
+| 部分 | 意思 |
+|---|---|
+| 查詢相關 | 查詢詞、延伸詞、拆字的分數 |
+| 電影詞 | 其他電影相關詞的分數；沒提到查詢詞時會標出相關係數（×0.6 或 ×0.3） |
+| 標題加權 | 關鍵字出現在標題多算的分數 |
+| 負面詞 | 盜版、博弈等扣分 |
+| 子網頁 | 子網頁分數逐層 ×0.5 加總 |
+| 網站加權 | 電影資料網站 ×2 + 30、新聞八卦網站 ×0.5 |
+
+網頁版可用 `ScoreExplanation.of(tree)` 取得各欄位（`topic()`、`movie()`、`title()`、`negative()`、`children()`、`siteRule()`、`total()`）或一行說明 `summary()`。
 
 ## ⚖️ 計分方式
 

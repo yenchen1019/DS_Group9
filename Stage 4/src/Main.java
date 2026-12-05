@@ -125,6 +125,7 @@ public class Main {
             if (!root.getSnippet().isEmpty()) System.out.println("    摘要：" + Tree.shorten(root.getSnippet(), 90));
             System.out.println("    命中：" + Tree.keywordSummary(root, 8)
                     + (root.isAccessible() ? "" : "  (僅以標題與摘要計分：" + root.getFetchError() + ")"));
+            System.out.println("    分數：" + ScoreExplanation.of(t).summary());
             if (showTree) {
                 System.out.println("    網站樹（[單頁分數 × 衰減係數]）：");
                 for (String l : t.toTreeString(6).split("\n")) System.out.println("      " + l);
