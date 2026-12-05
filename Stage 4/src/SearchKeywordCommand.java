@@ -264,6 +264,16 @@ public class SearchKeywordCommand extends AbstractCommand {
     private static final String FILLER_CHARS = "的了和與及或是在有我你他她它們這那也就都不一個之而以於為把被從到嗎呢吧啊";
 
     /** 從查詢詞中挑出要拆成單字擦邊計分的中文字（不重複、依出現順序） */
+    /**
+     * 太常見、幾乎每個網頁都有的實字，拆出來只會讓無關網頁加分、通過擦邊過濾，所以不拆。
+     * 例如「量子力學」只拆出「量」「力」，不拆「子」「學」。
+     * 取自中文常用字頻前段，刻意不收狗、貓、桌、管這類具體名詞（拆出來仍有意義）。
+     */
+    static final String COMMON_CHARS =
+            "人大小上下中來去出入說要會能可得對多少好很還沒再又而所自己子學生年日月時天後前今新老長高"
+            + "家國地方面心手頭身口事物東西經過發現開關成行作用做看見想知道理動種樣點些分全同"
+            + "公司民主義實情明意思部正名定問機給等起然只當最間裡外內打本加化性員場";
+
     static List<String> charsToSplit(List<Keyword> keywords) {
         Set<String> out = new LinkedHashSet<>();
         for (Keyword k : keywords) {
@@ -272,7 +282,8 @@ public class SearchKeywordCommand extends AbstractCommand {
             if (name.codePointCount(0, name.length()) < 2) continue; // 單字查詢詞本身就會計分，不用再拆
             for (int i = 0; i < name.length(); i++) {
                 char c = name.charAt(i);
-                if (String.valueOf(c).matches("[\\u4e00-\\u9fa5]") && FILLER_CHARS.indexOf(c) < 0) {
+                if (String.valueOf(c).matches("[\\u4e00-\\u9fa5]") && FILLER_CHARS.indexOf(c) < 0
+                        && COMMON_CHARS.indexOf(c) < 0) {
                     out.add(String.valueOf(c));
                 }
             }

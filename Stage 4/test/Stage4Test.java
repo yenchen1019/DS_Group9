@@ -192,7 +192,12 @@ public class Stage4Test {
         // 拆字擦邊：只拆不在字典裡、2 字以上的查詢詞，虛字不拆
         check("拆字：有狗的動畫電影 不拆", SearchKeywordCommand.charsToSplit(qp.parse("有狗的動畫電影")), List.of());
         check("拆字：桌墊 → 桌、墊", SearchKeywordCommand.charsToSplit(qp.parse("桌墊")), List.of("桌", "墊"));
-        check("拆字：引號內的虛字不拆", SearchKeywordCommand.charsToSplit(qp.parse("\"狗的一生\"")), List.of("狗", "生"));
+        check("拆字：引號內的虛字、常見字不拆", SearchKeywordCommand.charsToSplit(qp.parse("\"狗的一生\"")), List.of("狗"));
+        check("拆字：量子力學 只拆 量、力（子、學太常見）", SearchKeywordCommand.charsToSplit(qp.parse("量子力學")), List.of("量", "力"));
+        check("拆字：學生 全是常見字，不拆", SearchKeywordCommand.charsToSplit(qp.parse("學生")), List.of());
+        check("拆字：吸管 → 吸、管（具體的字照拆）", SearchKeywordCommand.charsToSplit(qp.parse("吸管")), List.of("吸", "管"));
+        check("拆字：申惟旻 → 申、惟、旻", SearchKeywordCommand.charsToSplit(qp.parse("申惟旻")), List.of("申", "惟", "旻"));
+        check("擦邊詞：量子力學 不含常見字", SearchKeywordCommand.borderlineTerms(qp.parse("量子力學")), List.of("量子力學", "量", "力"));
 
         // 擦邊過濾用的詞
         check("擦邊詞：有狗的動畫電影", SearchKeywordCommand.borderlineTerms(qp.parse("有狗的動畫電影")), List.of("狗"));
