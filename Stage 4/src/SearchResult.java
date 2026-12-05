@@ -31,6 +31,12 @@ public record SearchResult(
                 candidateCount, ranked, elapsedMillis, baselineQuery, baseline);
     }
 
+    /** 換掉耗時（快取命中時顯示這次實際花的時間，而不是當初搜尋的時間） */
+    public SearchResult withElapsedMillis(long millis) {
+        return new SearchResult(rawQuery, language, searchQuery, secondQuery, notice, keywords, source,
+                candidateCount, ranked, millis, baselineQuery, baseline);
+    }
+
     /**
      * 這個網站在「直接搜尋」結果裡排第幾名（1 起算）；不在前幾名裡回傳 0。
      * 給畫面顯示「直接搜尋第 X 名 → 現在第 Y 名」。

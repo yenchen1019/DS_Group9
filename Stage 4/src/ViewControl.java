@@ -15,7 +15,15 @@ public class ViewControl {
     /** 從長文字取幾個重點詞來搜尋 */
     private static final int KEY_TERMS = 2;
 
+    /** 整個搜尋結果的記憶體快取：最多 100 筆、30 分鐘 */
+    static final int RESULT_CACHE_SIZE = 100;
+    static final long RESULT_CACHE_MILLIS = 30 * 60 * 1000L;
+    private final ResultCache<SearchResult> resultCache = new ResultCache<>(RESULT_CACHE_SIZE, RESULT_CACHE_MILLIS);
+
     private ViewControl() { }
+
+    /** 清掉記憶體快取（測試用，或想強制重新搜尋時） */
+    public void clearCache() { resultCache.clear(); }
 
     public static synchronized ViewControl getInstance() {
         if (instance == null) instance = new ViewControl();
@@ -55,10 +63,25 @@ public class ViewControl {
 
     private SearchResult searchKeyword(String input, SearchOptions options, Consumer<String> log) throws Exception {
         Facade facade = Facade.getInstance();
+        // 同樣的查詢、同樣的選項，30 分鐘內直接回傳上次的結果（離線清單 seeds.txt 不快取）
+        boolean cacheable = options.cache && facade.getSearchApiClient() != null
+                && facade.getSearchApiClient().hasCache();
+        String cacheKey = input.trim() + "\u0001" + options.signature();
+        long start = System.currentTimeMillis();
+        if (cacheable) {
+            SearchResult cached = resultCache.get(cacheKey);
+            if (cached != null) {
+                if (log != null) log.accept("【快取】「" + input.trim() + "」使用 " + resultCache.ageSeconds(cacheKey)
+                        + " 秒前的搜尋結果（30 分鐘內相同的搜尋直接回傳）");
+                return cached.withElapsedMillis(System.currentTimeMillis() - start);
+            }
+        }
         // 用 Unicode 文字系統判斷查詢的語言，再用那個語言的字典拆字
         List<Keyword> keywords = facade.getQueryProcessor(Language.detect(input)).parse(input);
         if (keywords.isEmpty()) throw new IllegalArgumentException("請輸入關鍵字");
-        return facade.distribute("S", input, keywords, options, log);
+        SearchResult result = facade.distribute("S", input, keywords, options, log);
+        if (cacheable) resultCache.put(cacheKey, result);
+        return result;
     }
 
     /** 是不是一段文字（而不是關鍵字）：很長，或中等長度但有句子標點 */

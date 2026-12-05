@@ -35,6 +35,7 @@ public class Main {
                     case "--quiet": verbose = false; break;
                     case "--no-expand": options.expand = false; break;
                     case "--no-baseline": options.baseline = false; break;
+                    case "--no-cache": options.cache = false; break;
                     case "-h": case "--help": printHelp(); return;
                     default:
                         if (args[i].startsWith("--")) throw new IllegalArgumentException("沒有這個選項：" + args[i]);
@@ -186,6 +187,7 @@ public class Main {
                 + "  --config 路徑  設定檔（預設 config.properties）\n"
                 + "  --quiet        不顯示處理過程\n"
                 + "  --no-expand    不做語意分析與第二次搜尋（每次查詢只用 1 次搜尋 API 額度）\n"
-                + "  --no-baseline  不取得「直接搜尋原始查詢」的排名做比較（省 1 次搜尋 API 額度）");
+                + "  --no-baseline  不取得「直接搜尋原始查詢」的排名做比較（省 1 次搜尋 API 額度）\n"
+                + "  --no-cache     不用快取，一定重新呼叫搜尋 API（快取：API 結果 24 小時、整個結果 30 分鐘）");
     }
 }

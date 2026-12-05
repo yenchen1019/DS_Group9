@@ -317,7 +317,8 @@ public class SearchKeywordCommand extends AbstractCommand {
     }
 
     private List<Tree> performSearchPass(String query, TermMatcher matcher, Map<String, KeywordCategory> categories, Set<String> seenUrls) throws Exception {
-        List<Node> raw = api.search(query, options.limit, language);
+        logCacheHit(query, options.limit);
+        List<Node> raw = api.search(query, options.limit, language, options.cache);
         apiResults.put(query, copyRanked(raw));
         List<Node> candidates = dedupe(raw);
         List<Tree> parsedTrees = new ArrayList<>();
@@ -478,7 +479,8 @@ public class SearchKeywordCommand extends AbstractCommand {
         if (raw == null) {
             log.accept("【比較】送出搜尋：「" + query + "」（直接搜尋的原始排名）");
             try {
-                raw = copyRanked(api.search(query, options.top, language));
+                logCacheHit(query, options.top);
+                raw = copyRanked(api.search(query, options.top, language, options.cache));
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return List.of();
@@ -488,6 +490,13 @@ public class SearchKeywordCommand extends AbstractCommand {
             }
         }
         return raw.subList(0, Math.min(options.top, raw.size()));
+    }
+
+    /** 這個搜尋有快取時提示一下（不花 API 額度） */
+    private void logCacheHit(String query, int limit) {
+        if (!options.cache) return;
+        long age = api.cachedAgeMinutes(query, limit, language);
+        if (age >= 0) log.accept("【快取】「" + query + "」使用 " + age + " 分鐘前的搜尋結果，不花 API 額度");
     }
 
     /** 搜尋引擎結果的複本，原始名次 1、2、3…（之後調整樹的名次不會影響它） */

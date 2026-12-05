@@ -9,4 +9,11 @@ public class SearchOptions {
     public String filter;           // 篩選條件，例如「動畫」或「2024」
     public boolean expand = true;   // 是否做語意分析與第二次擴展搜尋（關掉可省一半搜尋 API 額度）
     public boolean baseline = true; // 是否取得「直接搜尋原始查詢」的前幾名給畫面比較（擴大搜尋沒搜過時多用 1 次 API）
+    public boolean cache = true;    // 是否使用快取（搜尋 API 結果 24 小時、整個搜尋結果 30 分鐘）；--no-cache 關閉
+
+    /** 會影響搜尋結果的選項，記憶體快取用它分辨「同樣的搜尋」 */
+    public String signature() {
+        return limit + "|" + maxChildren + "|" + depth + "|" + top + "|" + timeoutSeconds + "|"
+                + siteTimeoutSeconds + "|" + (filter == null ? "" : filter) + "|" + expand + "|" + baseline;
+    }
 }

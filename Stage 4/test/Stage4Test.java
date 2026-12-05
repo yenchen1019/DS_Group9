@@ -19,6 +19,7 @@ public class Stage4Test {
         testLanguages();
         testLongText();
         testPipeline();
+        testCache();
         System.out.println(failures == 0 ? "\n全部測試通過" : "\n失敗 " + failures + " 項");
         System.exit(failures == 0 ? 0 : 1);
     }
@@ -444,6 +445,60 @@ public class Stage4Test {
     }
 
     static double round(double d) { return Math.round(d * 100) / 100.0; }
+
+    /** 快取：搜尋 API 結果的檔案快取、整個搜尋結果的記憶體快取 */
+    static void testCache() throws Exception {
+        Path dir = Files.createTempDirectory("cache");
+        SearchCache fileCache = new SearchCache(dir, java.time.Duration.ofHours(1));
+        String key = SearchCache.key("SERPAPI", "ZH", "10", "狗");
+        check("檔案快取：key 固定", SearchCache.key("SERPAPI", "ZH", "10", "狗"), key);
+        check("檔案快取：查詢不同 key 就不同", SearchCache.key("SERPAPI", "ZH", "10", "貓").equals(key), false);
+        check("檔案快取：沒有時回傳 null", fileCache.get(key) == null, true);
+        fileCache.put(key, List.of(new Node("忠犬\t小八", "https://a.example/1", "狗 電影"),
+                new Node("養狗須知", "https://b.example/2", "寵物")));
+        List<Node> got = fileCache.get(key);
+        check("檔案快取：存兩筆讀兩筆", got.size(), 2);
+        check("檔案快取：保留原始順序與名次", got.get(1).getUrl() + "#" + got.get(1).getOriginalRank(), "https://b.example/2#2");
+        check("檔案快取：標題裡的 tab 換成空白", got.get(0).getTitle(), "忠犬 小八");
+        check("檔案快取：剛存的是 0 分鐘前", fileCache.ageMinutes(key), 0L);
+        Files.setLastModifiedTime(dir.resolve(key + ".tsv"),
+                java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 2 * 3600_000L));
+        check("檔案快取：超過有效時間就不用", fileCache.get(key) == null && fileCache.ageMinutes(key) == -1, true);
+
+        // 有金鑰時從快取讀，不呼叫 API（快取裡先放好結果，API 金鑰是假的，真的呼叫就會失敗）
+        Path cfg = Files.createTempFile("cfg", ".properties");
+        Files.writeString(cfg, "SEARCH_PROVIDER=SERPAPI\nSERPAPI_KEY=test\nCACHE_DIR=" + dir.toString().replace("\\", "/") + "\n");
+        SearchApiClient client = SearchApiClient.fromConfig(new AppConfig(cfg));
+        check("有金鑰時開啟快取", client.hasCache(), true);
+        fileCache.put(key, List.of(new Node("忠犬小八", "https://a.example/1", "狗 電影")));
+        check("搜尋時先用快取，不花 API", client.search("狗", 10, Language.ZH).get(0).getTitle(), "忠犬小八");
+        check("可以查到快取存了幾分鐘", client.cachedAgeMinutes("狗", 10, Language.ZH), 0L);
+        check("沒快取過的搜尋回傳 -1", client.cachedAgeMinutes("貓", 10, Language.ZH), -1L);
+        Files.writeString(cfg, "SEARCH_PROVIDER=SERPAPI\nSERPAPI_KEY=test\nCACHE_HOURS=0\n");
+        check("CACHE_HOURS=0 不快取", SearchApiClient.fromConfig(new AppConfig(cfg)).hasCache(), false);
+        Files.writeString(cfg, "SEARCH_PROVIDER=SEEDS\n");
+        check("離線清單不快取", SearchApiClient.fromConfig(new AppConfig(cfg)).hasCache(), false);
+
+        // 記憶體快取：時鐘可以換掉，模擬時間經過
+        long[] now = {0};
+        ResultCache<String> rc = new ResultCache<>(2, 1000, () -> now[0]);
+        rc.put("狗", "結果A");
+        now[0] = 500;
+        check("記憶體快取：有效時間內拿得到", rc.get("狗"), "結果A");
+        check("記憶體快取：存了幾秒", rc.ageSeconds("狗"), 0L);
+        now[0] = 1501;
+        check("記憶體快取：過期就拿不到", rc.get("狗") == null, true);
+        rc.put("a", "1");
+        rc.put("b", "2");
+        rc.get("a");
+        rc.put("c", "3");
+        check("記憶體快取：滿了先丟最久沒用的", rc.get("b") == null && rc.get("a") != null && rc.get("c") != null, true);
+
+        SearchOptions o1 = new SearchOptions(), o2 = new SearchOptions();
+        check("選項相同時 signature 相同", o1.signature(), o2.signature());
+        o2.top = 3;
+        check("選項不同時 signature 不同", o1.signature().equals(o2.signature()), false);
+    }
 
     static void check(String name, Object actual, Object expected) {
         boolean ok = Objects.equals(actual, expected);

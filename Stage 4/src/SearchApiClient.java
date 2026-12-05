@@ -20,6 +20,8 @@ public class SearchApiClient {
     private final String cx;
     private final String endpoint;
     private final Path seedsFile;
+    /** 搜尋結果的檔案快取（離線清單 seeds.txt 不用快取）；設定 CACHE_HOURS=0 時為 null */
+    private SearchCache cache;
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL)
@@ -33,8 +35,8 @@ public class SearchApiClient {
         this.seedsFile = seedsFile;
     }
 
-    /** 依設定自動選擇搜尋來源 */
-    public static SearchApiClient fromConfig(AppConfig cfg) {
+    /** 依設定自動選擇搜尋來源（快取設定見 fromConfig） */
+    private static SearchApiClient create(AppConfig cfg) {
         String chosen = cfg.get("SEARCH_PROVIDER", "").toUpperCase(Locale.ROOT);
         Path seeds = Paths.get(cfg.get("SEEDS_FILE", "seeds.txt"));
         String gKey = cfg.get("GOOGLE_API_KEY"), gCx = cfg.get("GOOGLE_CSE_ID");
@@ -66,6 +68,28 @@ public class SearchApiClient {
         }
     }
 
+    /**
+     * 依設定建立搜尋來源，並開啟檔案快取（CACHE_DIR 預設 cache、CACHE_HOURS 預設 24；0 = 不快取）。
+     * 離線清單 seeds.txt 不快取（本來就不花 API 額度，測試時改了清單也要立刻生效）。
+     */
+    public static SearchApiClient fromConfig(AppConfig cfg) {
+        SearchApiClient client = create(cfg);
+        double hours;
+        try {
+            hours = Double.parseDouble(cfg.get("CACHE_HOURS", "24"));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("CACHE_HOURS 要是數字（小時），例如 24");
+        }
+        if (client.provider != Provider.SEEDS && hours > 0) {
+            client.cache = new SearchCache(Paths.get(cfg.get("CACHE_DIR", "cache")),
+                    Duration.ofMinutes(Math.round(hours * 60)));
+        }
+        return client;
+    }
+
+    /** 是否有開啟檔案快取 */
+    public boolean hasCache() { return cache != null; }
+
     private static void require(String v, String name) {
         if (v == null) throw new IllegalArgumentException("缺少設定 " + name + "（請設環境變數或寫在 config.properties）");
     }
@@ -89,12 +113,45 @@ public class SearchApiClient {
         return search(query, limit, Language.ZH);
     }
 
-    /** 依查詢的語言設定搜尋的語言與地區（泰文查詢找泰國的 Google 結果…） */
+    /** 依查詢的語言設定搜尋的語言與地區（泰文查詢找泰國的 Google 結果…）；有快取時先用快取 */
     public List<Node> search(String query, int limit, Language lang) throws IOException, InterruptedException {
-        // 搜尋字串太長時 API 會回 HTTP 400（Google 本來也只看前 32 個詞），保險起見最多送 200 字
-        if (query.codePointCount(0, query.length()) > MAX_QUERY_CHARS) {
-            query = query.substring(0, query.offsetByCodePoints(0, MAX_QUERY_CHARS));
+        return search(query, limit, lang, true);
+    }
+
+    /** useCache = false 時一定呼叫 API（--no-cache），結果仍會存進快取 */
+    public List<Node> search(String query, int limit, Language lang, boolean useCache)
+            throws IOException, InterruptedException {
+        query = clip(query);
+        String key = cacheKey(query, limit, lang);
+        if (useCache && key != null) {
+            List<Node> cached = cache.get(key);
+            if (cached != null) return cached;
         }
+        List<Node> nodes = fetch(query, limit, lang);
+        if (key != null) cache.put(key, nodes);
+        return nodes;
+    }
+
+    /** 這個搜尋的快取存了幾分鐘；沒有快取時回傳 -1（給畫面顯示「使用快取」） */
+    public long cachedAgeMinutes(String query, int limit, Language lang) {
+        String key = cacheKey(clip(query), limit, lang);
+        return key == null ? -1 : cache.ageMinutes(key);
+    }
+
+    private String cacheKey(String query, int limit, Language lang) {
+        if (cache == null) return null;
+        return SearchCache.key(provider.name(), lang.name(), String.valueOf(limit), query);
+    }
+
+    /** 搜尋字串太長時 API 會回 HTTP 400（Google 本來也只看前 32 個詞），保險起見最多送 200 字 */
+    private static String clip(String query) {
+        if (query.codePointCount(0, query.length()) > MAX_QUERY_CHARS) {
+            return query.substring(0, query.offsetByCodePoints(0, MAX_QUERY_CHARS));
+        }
+        return query;
+    }
+
+    private List<Node> fetch(String query, int limit, Language lang) throws IOException, InterruptedException {
         List<Node> nodes;
         switch (provider) {
             case GOOGLE: nodes = searchGoogle(query, limit, lang); break;

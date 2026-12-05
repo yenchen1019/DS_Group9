@@ -14,3 +14,8 @@
 # 強制指定來源：GOOGLE / BRAVE / SERPAPI / SEEDS（不填則自動判斷）
 # SEARCH_PROVIDER=GOOGLE
 # SEEDS_FILE=seeds.txt
+
+# --- 快取（不填就用預設值）---
+# 搜尋 API 的結果存在 CACHE_DIR，CACHE_HOURS 小時內同一個搜尋不再花 API 額度；0 = 不快取
+# CACHE_DIR=cache
+# CACHE_HOURS=24
