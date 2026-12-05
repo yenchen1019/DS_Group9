@@ -149,6 +149,20 @@ Main → ViewControl.onSearch()
 
 用到快取時終端機會顯示「【快取】」。想強制重新搜尋就加 `--no-cache`，或刪掉 `cache/` 資料夾。
 
+## 📊 Stage 6 評估（Precision@5）
+
+```bash
+./run.sh eval     # 跑 eval/queries.txt 的每個查詢，輸出 eval/results.csv 與 eval/prompts.txt
+./run.sh score    # 讀標記好的 eval/results.csv，算出各來源的平均 Precision@5
+```
+
+1. `./run.sh eval`：每個查詢記下「直接搜尋」（`direct`）和「本系統」（`ours`）的前 5 名，`relevant` 欄留空。沒有 `eval/queries.txt` 時會建立預設的 8 個查詢；評估期間不要改動查詢清單。
+2. 把 `eval/prompts.txt` 的 prompt（已寫入本系統的評分規則）貼給 ChatGPT、Gemini、DeepSeek，把它們給的前 5 名加進 `results.csv`，`source` 填 `chatgpt`、`gemini`、`deepseek`。
+3. 隱藏 `source` 欄後由組員判斷每筆是否相關：相關填 `1`、不相關填 `0`。
+4. `./run.sh score`：Precision@5 = 前 5 筆中相關的筆數 ÷ 5，再對所有查詢取平均。
+
+`results.csv` 是 UTF-8 加 BOM，用 Excel 或 Google 試算表打開中文不會亂碼。
+
 ## ⚖️ 計分方式
 
 ```text

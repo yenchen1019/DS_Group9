@@ -20,6 +20,7 @@ public class Stage4Test {
         testLongText();
         testPipeline();
         testCache();
+        testEvaluate();
         System.out.println(failures == 0 ? "\n全部測試通過" : "\n失敗 " + failures + " 項");
         System.exit(failures == 0 ? 0 : 1);
     }
@@ -534,6 +535,37 @@ public class Stage4Test {
         check("選項相同時 signature 相同", o1.signature(), o2.signature());
         o2.top = 3;
         check("選項不同時 signature 不同", o1.signature().equals(o2.signature()), false);
+    }
+
+    /** Stage 6 評估工具：CSV 讀寫、Precision@5、prompt */
+    static void testEvaluate() throws Exception {
+        String[] tricky = {"狗", "ours", "1", "《忠犬小八》, \"經典\"\n第二行", "https://a.example/1", ""};
+        Path csv = Files.createTempFile("results", ".csv");
+        Evaluate.writeCsv(csv, List.of(tricky, new String[]{"狗", "direct", "1", "養狗須知", "https://b.example/2", ""}));
+        List<String[]> back = Evaluate.readCsv(csv);
+        check("評估：CSV 寫入再讀回筆數相同（標題列略過）", back.size(), 2);
+        check("評估：逗號、引號、換行都能正確讀回", back.get(0)[3], tricky[3]);
+        check("評估：CSV 有 BOM，Excel 打開中文不亂碼", Files.readAllBytes(csv)[0] == (byte) 0xEF, true);
+
+        List<String[]> rows = new ArrayList<>();
+        // 本系統：查詢 A 相關 4/5，查詢 B 相關 3/5 → 平均 0.7；直接搜尋：A 1/5、B 2/5 → 平均 0.3
+        int[][] ours = {{1, 1, 1, 1, 0}, {1, 1, 1, 0, 0}}, direct = {{1, 0, 0, 0, 0}, {1, 1, 0, 0, 0}};
+        String[] qs = {"A", "B"};
+        for (int q = 0; q < 2; q++) {
+            for (int i = 0; i < 5; i++) {
+                rows.add(new String[]{qs[q], "ours", String.valueOf(i + 1), "t", "u", String.valueOf(ours[q][i])});
+                rows.add(new String[]{qs[q], "direct", String.valueOf(i + 1), "t", "u", String.valueOf(direct[q][i])});
+            }
+        }
+        rows.add(new String[]{"A", "chatgpt", "1", "t", "u", ""});   // 沒標記的不算
+        Map<String, Double> p = Evaluate.precisionAtK(rows);
+        check("評估：本系統平均 Precision@5", round(p.get("ours")), 0.7);
+        check("評估：直接搜尋平均 Precision@5", round(p.get("direct")), 0.3);
+        check("評估：沒標記的來源不算", p.containsKey("chatgpt"), false);
+
+        String prompt = Evaluate.prompt("量子力學");
+        check("評估：prompt 含查詢詞", prompt.contains("「量子力學」"), true);
+        check("評估：prompt 含評分規則（負面詞、標題加權）", prompt.contains("負面詞") && prompt.contains("標題"), true);
     }
 
     static void check(String name, Object actual, Object expected) {
