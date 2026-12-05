@@ -26,6 +26,8 @@ public class SearchKeywordCommand extends AbstractCommand {
     private Exception error;
     private String secondQuery;   // 第二次搜尋送出的字串（顯示用），沒有第二次搜尋時為 null
     private String notice;        // 要提醒使用者的訊息（例如第二次搜尋失敗）
+    /** 每個搜尋字串的搜尋引擎原始結果（複本、原始順序）；比較用的「直接搜尋」結果已經搜過時直接拿來用，不多花 API */
+    private final Map<String, List<Node>> apiResults = new HashMap<>();
 
     /** 紀錄片至少要有這個分數才歸類為「相關紀錄片」（擋掉只有 hashtag、讀不到內容的頁面） */
     private static final double MIN_DOCUMENTARY_SCORE = 50;
@@ -96,6 +98,7 @@ public class SearchKeywordCommand extends AbstractCommand {
             // 【相近寫法】結果完全沒有查詢詞時（打錯字、片假名／平假名不同），搜尋引擎多半已經自動修正。
             // 從結果標題找最接近的寫法（ジイカワ → ちいかわ），之後的過濾、計分與搜尋都改用它
             String searchBase = queryProcessor.normalize(rawQuery);
+            String compareQuery = searchBase;   // 比較用的「直接搜尋」：使用者輸入的原始查詢（不用相近寫法、不補「電影」）
             if (!queryWords.isEmpty() && firstPassTrees.stream().noneMatch(t -> containsQueryWord(t, queryWords))) {
                 String alias = null;
                 for (String w : List.copyOf(queryWords)) {
@@ -241,9 +244,13 @@ public class SearchKeywordCommand extends AbstractCommand {
             }
 
             // 候選網站數用「去掉重複標題之後」的數量，才會和畫面列出的網站對得上
+            // ================== 比較用：直接搜尋原始查詢的前幾名 ==================
+            List<Node> baseline = options.baseline ? baselineFor(compareQuery) : List.of();
+
             result = new SearchResult(rawQuery, language, searchQuery, secondQuery, notice, keywords, api.describe(),
                     finalRanked.size(), ranker.topN(finalRanked, options.top),
-                    System.currentTimeMillis() - startTime);
+                    System.currentTimeMillis() - startTime,
+                    options.baseline ? compareQuery : null, baseline);
 
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -310,7 +317,9 @@ public class SearchKeywordCommand extends AbstractCommand {
     }
 
     private List<Tree> performSearchPass(String query, TermMatcher matcher, Map<String, KeywordCategory> categories, Set<String> seenUrls) throws Exception {
-        List<Node> candidates = dedupe(api.search(query, options.limit, language));
+        List<Node> raw = api.search(query, options.limit, language);
+        apiResults.put(query, copyRanked(raw));
+        List<Node> candidates = dedupe(raw);
         List<Tree> parsedTrees = new ArrayList<>();
         
         if(candidates.isEmpty()) return parsedTrees;
@@ -457,6 +466,39 @@ public class SearchKeywordCommand extends AbstractCommand {
         List<Tree> related = keepOnlyRelated(ranked, queryWords);
         if (!related.isEmpty()) ranked = related;
         return orderByType(ranker.filter(ranked, options.filter), queryWords);
+    }
+
+    /**
+     * 比較用：直接在搜尋引擎搜原始查詢（不補「電影」）時的前 top 名，也就是使用者不用我們的系統會看到的結果。
+     * 擴大搜尋或第一次搜尋已經搜過同一個字串時直接沿用，不多花 API；失敗時回傳空清單，不影響搜尋結果。
+     */
+    private List<Node> baselineFor(String query) {
+        if (query == null || query.isBlank()) return List.of();
+        List<Node> raw = apiResults.get(query);
+        if (raw == null) {
+            log.accept("【比較】送出搜尋：「" + query + "」（直接搜尋的原始排名）");
+            try {
+                raw = copyRanked(api.search(query, options.top, language));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return List.of();
+            } catch (Exception e) {
+                log.accept("【比較】取得直接搜尋結果失敗（" + e.getMessage() + "），略過比較");
+                return List.of();
+            }
+        }
+        return raw.subList(0, Math.min(options.top, raw.size()));
+    }
+
+    /** 搜尋引擎結果的複本，原始名次 1、2、3…（之後調整樹的名次不會影響它） */
+    private static List<Node> copyRanked(List<Node> nodes) {
+        List<Node> out = new ArrayList<>();
+        for (Node n : nodes) {
+            Node c = new Node(n.getTitle(), n.getUrl(), n.getSnippet());
+            c.setOriginalRank(out.size() + 1);
+            out.add(c);
+        }
+        return out;
     }
 
     /** 結果裡是否有網站含完整查詢詞（查詢全是字典詞、沒有查詢詞時視為有） */

@@ -66,6 +66,7 @@ java -cp out Main 狗
 | `--config 路徑` | 設定檔位置 | `config.properties` |
 | `--quiet` | 不顯示處理過程 | 關閉 |
 | `--no-expand` | 不做語意分析與第二次搜尋，每次查詢只用 1 次搜尋 API 額度（展示、大量測試時省額度） | 關閉 |
+| `--no-baseline` | 不取得「直接搜尋原始查詢」的排名做比較（省 1 次搜尋 API 額度） | 關閉 |
 
 ## ⚙️ 設定搜尋 API
 
@@ -125,6 +126,15 @@ Main → ViewControl.onSearch()
 14. 依類別排列：電影 > 相關紀錄片 > 電影周邊 > 影片（YouTube、Reels…）> 其他相關，同類依分數
 15. Ranker.rank() → filter() → topN()
 ```
+
+## 🔍 和直接搜尋比較
+
+每次搜尋最後會取得「直接搜尋使用者輸入的原始查詢」（不補「電影」）時搜尋引擎的前 5 名，也就是不用本系統會看到的結果，用來展示重新排名的效果：
+
+- 每筆結果後面標出「直接搜尋 #N」（不在直接搜尋前 5 名時顯示「直接搜尋前 5 名沒有」）
+- 結果最後列出直接搜尋的前 5 名，標示哪些也在本系統的結果裡、排第幾
+- 擴大搜尋已經搜過同一個字串時直接沿用，不多花 API；否則多用 1 次 API（`--no-baseline` 可關閉）
+- 程式介面：`SearchResult.baselineQuery()`、`SearchResult.baseline()`（原始順序）、`SearchResult.baselineRank(tree)`
 
 ## ⚖️ 計分方式
 

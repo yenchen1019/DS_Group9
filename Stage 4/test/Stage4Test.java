@@ -84,6 +84,18 @@ public class Stage4Test {
             Tree first = r.ranked().get(0);
             check("電影網頁排第一", first.getRoot().getUrl(), base + "/movie");
             check("原排名是第 2", first.getRoot().getOriginalRank(), 2);
+
+            // 比較：直接搜尋原始查詢（不補「電影」）的前幾名，保留搜尋引擎原本的順序
+            check("比較：直接搜尋的查詢是使用者輸入的「狗」", r.baselineQuery(), "狗");
+            check("比較：直接搜尋第 1 名是寵物網頁", r.baseline().get(0).getUrl(), base + "/pet");
+            check("比較：電影網頁在直接搜尋是第 2 名", r.baselineRank(first), 2);
+            check("比較：直接搜尋最多取 top 筆", r.baseline().size() <= opt.top, true);
+            SearchOptions noBaseline = new SearchOptions();
+            noBaseline.baseline = false;
+            SearchResult rNo = ViewControl.getInstance().onSearch("狗", noBaseline, null);
+            check("--no-baseline：沒有比較資料", rNo.baseline().isEmpty() && rNo.baselineQuery() == null, true);
+            check("比較網址時忽略 https、www、結尾斜線",
+                    SearchResult.compareKey("https://www.Example.com/a/"), SearchResult.compareKey("http://example.com/a#top"));
             check("只展開同網站、不重複的子頁", first.getRoot().getChildren().size(), 2);
 
             double expected = first.getRoot().getSum();

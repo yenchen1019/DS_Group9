@@ -8,4 +8,5 @@ public class SearchOptions {
     public int siteTimeoutSeconds = 30; // 單一網站（整棵樹）處理逾時
     public String filter;           // 篩選條件，例如「動畫」或「2024」
     public boolean expand = true;   // 是否做語意分析與第二次擴展搜尋（關掉可省一半搜尋 API 額度）
+    public boolean baseline = true; // 是否取得「直接搜尋原始查詢」的前幾名給畫面比較（擴大搜尋沒搜過時多用 1 次 API）
 }

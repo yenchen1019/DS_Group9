@@ -34,6 +34,7 @@ public class Main {
                     case "--tree": showTree = true; break;
                     case "--quiet": verbose = false; break;
                     case "--no-expand": options.expand = false; break;
+                    case "--no-baseline": options.baseline = false; break;
                     case "-h": case "--help": printHelp(); return;
                     default:
                         if (args[i].startsWith("--")) throw new IllegalArgumentException("沒有這個選項：" + args[i]);
@@ -112,8 +113,11 @@ public class Main {
             }
             int orig = root.getOriginalRank();
             String move = orig == 0 ? "" : (orig > rank ? "↑" + (orig - rank) : orig < rank ? "↓" + (rank - orig) : "—");
-            System.out.printf("#%-2d 總分 %7.1f   原排名 #%-2d %s   %d 個網頁%n",
-                                       rank, Ranker.adjustedScore(t), orig, move, t.size());
+            String direct = r.baselineQuery() == null ? ""
+                    : r.baselineRank(t) > 0 ? "   直接搜尋 #" + r.baselineRank(t)
+                    : "   直接搜尋前 " + r.baseline().size() + " 名沒有";
+            System.out.printf("#%-2d 總分 %7.1f   原排名 #%-2d %s   %d 個網頁%s%n",
+                                       rank, Ranker.adjustedScore(t), orig, move, t.size(), direct);
             System.out.println("    [" + t.getType().getLabel() + "] "
                     + Tree.shorten(root.getTitle().isEmpty() ? "(無標題)" : root.getTitle(), 70));
             System.out.println("    " + root.getUrl());
@@ -128,6 +132,24 @@ public class Main {
             rank++;
         }
         if (r.ranked().isEmpty()) System.out.println("沒有符合的結果。");
+        printBaseline(r);
+    }
+
+    /** 比較：直接搜尋原始查詢（不用我們的系統）時的前幾名，標出哪些也在我們的結果裡 */
+    private static void printBaseline(SearchResult r) {
+        if (r.baselineQuery() == null || r.baseline().isEmpty()) return;
+        System.out.println("── 比較：直接搜尋「" + r.baselineQuery() + "」的前 " + r.baseline().size() + " 名 " + "─".repeat(40));
+        for (Node n : r.baseline()) {
+            int ours = 0;
+            for (int i = 0; i < r.ranked().size(); i++) {
+                if (r.baselineRank(r.ranked().get(i)) == n.getOriginalRank()) { ours = i + 1; break; }
+            }
+            System.out.printf("#%-2d %s%s%n", n.getOriginalRank(),
+                    Tree.shorten(n.getTitle().isEmpty() ? "(無標題)" : n.getTitle(), 60),
+                    ours > 0 ? "   → 我們的第 " + ours + " 名" : "");
+            System.out.println("    " + n.getUrl());
+        }
+        System.out.println();
     }
 
     /** 讀取選項後面的正整數，例如 --limit 20 */
@@ -163,6 +185,7 @@ public class Main {
                 + "  --timeout N    單一網頁下載逾時秒數（預設 8）\n"
                 + "  --config 路徑  設定檔（預設 config.properties）\n"
                 + "  --quiet        不顯示處理過程\n"
-                + "  --no-expand    不做語意分析與第二次搜尋（每次查詢只用 1 次搜尋 API 額度）");
+                + "  --no-expand    不做語意分析與第二次搜尋（每次查詢只用 1 次搜尋 API 額度）\n"
+                + "  --no-baseline  不取得「直接搜尋原始查詢」的排名做比較（省 1 次搜尋 API 額度）");
     }
 }
