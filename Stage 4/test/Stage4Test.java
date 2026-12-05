@@ -138,6 +138,20 @@ public class Stage4Test {
             check("人名：沒有電影時找紀錄片", logs.stream().anyMatch(m -> m.contains("【紀錄片搜尋】")), true);
             check("人名：不找電影周邊", logs.stream().anyMatch(m -> m.contains("【周邊搜尋】")), false);
 
+            // 結果滿 top 個、也有電影，但全都只沾到拆字（申），沒有網頁提到完整的「申惟旻」：仍要往下找
+            StringBuilder borderline = new StringBuilder();
+            for (int i = 1; i <= 5; i++) borderline.append(base).append("/shen").append(i).append(" | 申電影").append(i).append(" | 申 電影 導演\n");
+            Files.writeString(seeds, borderline.toString());
+            logs.clear();
+            ViewControl.getInstance().onSearch("申惟旻", new SearchOptions(), logs::add);
+            check("只有擦邊電影：不算找到電影，改找紀錄片", logs.stream().anyMatch(m -> m.contains("沒有網頁提到完整的「申惟旻」")), true);
+            check("只有擦邊電影：用原始查詢擴大搜尋", logs.stream().anyMatch(m -> m.contains("【擴大搜尋】還沒有網頁提到完整的「申惟旻」")), true);
+            UrlFilter ufShen = new UrlFilter(new HtmlHandler(5));
+            Tree shenVideo = new Tree(new Node("中阮/申惟旻", "https://www.youtube.com/c", "高手觀摩"), ufShen);
+            Tree shenMovie = new Tree(new Node("我們的電影", "https://zh.wikipedia.org/a", "申 電影"), ufShen);
+            check("有網站含完整查詢詞", SearchKeywordCommand.hasExactMatch(List.of(shenMovie, shenVideo), List.of("申惟旻")), true);
+            check("只有擦邊網站", SearchKeywordCommand.hasExactMatch(List.of(shenMovie), List.of("申惟旻")), false);
+
             // 長文字：改用重點詞搜尋，並在結果提醒
             Files.writeString(seeds, base + "/movie | 忠犬小八 | 狗 電影\n");
             String longText = "我昨天看了忠犬小八這部電影，忠犬小八真的很感人。忠犬小八每天都在車站等主人，大家一定要看忠犬小八。";

@@ -191,17 +191,24 @@ public class SearchKeywordCommand extends AbstractCommand {
                 }
 
                 // 第 2～4 步：電影找不到才找紀錄片，紀錄片也找不到才找電影周邊；結果不滿 top 個時也繼續往下找來補
+                // 「有沒有電影」只算含完整查詢詞的結果：查冷門人名（申惟旻）時，只沾到拆字「申」的電影網頁
+                // （我們的電影）不算數，否則會以為已經找到電影而不往下找，真正提到這個人的網頁就找不到
                 int target = options.top;
                 List<Tree> current = buildResults(concat(firstPassTrees, secondPassTrees), relatedTerms, queryWords, true);
-                boolean hasMovie = hasType(current, ResultType.MOVIE);
+                boolean exact = hasExactMatch(current, queryWords);
+                boolean hasMovie = exact && hasType(current, ResultType.MOVIE);
                 if (!hasMovie || current.size() < target) {
                     log.accept(hasMovie
                             ? "【紀錄片搜尋】結果只有 " + current.size() + " 個，補找相關紀錄片"
-                            : "【紀錄片搜尋】沒有找到相關電影，改找「" + base + "」的紀錄片");
+                            : exact
+                                ? "【紀錄片搜尋】沒有找到相關電影，改找「" + base + "」的紀錄片"
+                                : "【紀錄片搜尋】沒有網頁提到完整的「" + base + "」，改找「" + base + "」的紀錄片");
                     searchMore(base + " " + language.getDocumentaryWord(), "紀錄片搜尋", scoringMatcher, scoringCategories,
                             firstPassTrees, secondPassTrees, searched);
                     current = buildResults(concat(firstPassTrees, secondPassTrees), relatedTerms, queryWords, true);
-                    boolean hasDoc = hasType(current, ResultType.DOCUMENTARY);
+                    exact = hasExactMatch(current, queryWords);
+                    hasMovie = exact && hasType(current, ResultType.MOVIE);
+                    boolean hasDoc = exact && hasType(current, ResultType.DOCUMENTARY);
 
                     // 人名（郁方）不找電影周邊
                     if (!personQuery && ((!hasMovie && !hasDoc) || current.size() < target)) {
@@ -211,11 +218,14 @@ public class SearchKeywordCommand extends AbstractCommand {
                         searchMore(base + " " + language.getMerchWord(), "周邊搜尋", scoringMatcher, scoringCategories,
                                 firstPassTrees, secondPassTrees, searched);
                         current = buildResults(concat(firstPassTrees, secondPassTrees), relatedTerms, queryWords, true);
+                        exact = hasExactMatch(current, queryWords);
                     }
 
-                    // 還不滿 top 個：用不加「電影」的原始查詢再找一次，補成 top 個
-                    if (current.size() < target && !base.equals(searchQuery)) {
-                        log.accept("【擴大搜尋】結果只有 " + current.size() + " 個，用「" + base + "」再找一次");
+                    // 還不滿 top 個，或還沒有網頁提到完整查詢詞：用不加「電影」的原始查詢再找一次
+                    if ((current.size() < target || !exact) && !base.equals(searchQuery)) {
+                        log.accept(exact
+                                ? "【擴大搜尋】結果只有 " + current.size() + " 個，用「" + base + "」再找一次"
+                                : "【擴大搜尋】還沒有網頁提到完整的「" + base + "」，用「" + base + "」再找一次");
                         searchMore(base, "擴大搜尋", scoringMatcher, scoringCategories,
                                 firstPassTrees, secondPassTrees, searched);
                     }
@@ -447,6 +457,11 @@ public class SearchKeywordCommand extends AbstractCommand {
         List<Tree> related = keepOnlyRelated(ranked, queryWords);
         if (!related.isEmpty()) ranked = related;
         return orderByType(ranker.filter(ranked, options.filter), queryWords);
+    }
+
+    /** 結果裡是否有網站含完整查詢詞（查詢全是字典詞、沒有查詢詞時視為有） */
+    static boolean hasExactMatch(List<Tree> trees, List<String> queryWords) {
+        return queryWords.isEmpty() || !keepOnlyRelated(trees, queryWords).isEmpty();
     }
 
     private static boolean hasType(List<Tree> trees, ResultType type) {
