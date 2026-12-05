@@ -403,8 +403,11 @@ public class SearchKeywordCommand extends AbstractCommand {
     }
 
     /**
-     * 語意分析只看標題/摘要有完整查詢詞的網頁（至少 2 個時）。
+     * 語意分析只看標題/摘要有完整查詢詞的網頁，而且至少要有 2 個。
      * 否則查「吸管」時，前幾名的「吸血鬼」「吸毒人生」這種只沾到「吸」的網頁，會讓延伸詞變成「人生」。
+     * 不到 2 個時回傳空清單（不做擴展搜尋）：查冷門人名（申惟旻）時，前幾名都是無關的電影網頁，
+     * 拿它們找延伸詞只會找到「人知」「原因」這種一般詞，把第二次搜尋帶偏（query drift）。
+     * 也不能只給 1 個網頁：SemanticAnalyzer 只分析 1 個網頁時不做跨網域驗證，雜訊詞會全部通過。
      */
     static List<Tree> treesForAnalysis(List<Tree> ranked, List<String> queryWords) {
         if (queryWords.isEmpty()) return ranked;
@@ -413,7 +416,7 @@ public class SearchKeywordCommand extends AbstractCommand {
             String head = (t.getRoot().getTitle() + " " + t.getRoot().getSnippet()).toLowerCase(Locale.ROOT);
             if (queryWords.stream().anyMatch(head::contains)) about.add(t);
         }
-        return about.size() >= 2 ? about : ranked;
+        return about.size() >= 2 ? about : new ArrayList<>();
     }
 
     private void addNotice(String msg) {

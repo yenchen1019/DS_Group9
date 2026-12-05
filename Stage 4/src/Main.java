@@ -20,7 +20,6 @@ public class Main {
 
         SearchOptions options = new SearchOptions();
         String configPath = "config.properties";
-        String filePath = null, imageUrl = null;
         StringBuilder query = new StringBuilder();
         try {
             for (int i = 0; i < args.length; i++) {
@@ -35,8 +34,6 @@ public class Main {
                     case "--tree": showTree = true; break;
                     case "--quiet": verbose = false; break;
                     case "--no-expand": options.expand = false; break;
-                    case "--file": filePath = textArg(args, ++i, "--file"); break;
-                    case "--image": imageUrl = textArg(args, ++i, "--image"); break;
                     case "-h": case "--help": printHelp(); return;
                     default:
                         if (args[i].startsWith("--")) throw new IllegalArgumentException("沒有這個選項：" + args[i]);
@@ -52,17 +49,6 @@ public class Main {
         AppConfig cfg = new AppConfig(Paths.get(configPath));
         Facade.getInstance().setSearchApiClient(SearchApiClient.fromConfig(cfg));
 
-        if (filePath != null) {
-            java.nio.file.Path p = Paths.get(filePath);
-            byte[] data = java.nio.file.Files.readAllBytes(p);
-            run(log -> ViewControl.getInstance().onSearchFile(p.getFileName().toString(), data, options, log));
-            System.exit(0);
-        }
-        if (imageUrl != null) {
-            String url = imageUrl;
-            run(log -> ViewControl.getInstance().onSearchImage(url, options, log));
-            System.exit(0);
-        }
         if (query.length() > 0) {
             runOnce(query.toString(), options);
             System.exit(0);
@@ -171,14 +157,12 @@ public class Main {
                 + "  --limit N      從搜尋 API 取 N 個候選網站（預設 10）\n"
                 + "  --children N   每頁最多展開 N 個子連結（預設 4）\n"
                 + "  --depth N      子頁展開層數（預設 1）\n"
-                + "  --top N        顯示前 N 名（預設 10）\n"
+                + "  --top N        顯示前 N 名（預設 5）\n"
                 + "  --filter 字詞  只保留包含該字詞的網站（例如 動畫、2024）\n"
                 + "  --tree         顯示每個網站的子網頁樹與各節點關鍵字次數\n"
                 + "  --timeout N    單一網頁下載逾時秒數（預設 8）\n"
                 + "  --config 路徑  設定檔（預設 config.properties）\n"
                 + "  --quiet        不顯示處理過程\n"
-                + "  --no-expand    不做語意分析與第二次搜尋（每次查詢只用 1 次搜尋 API 額度）\n"
-                + "  --file 路徑    丟檔案搜尋：用檔案內容的重點詞搜尋（txt、md、csv、html、docx）\n"
-                + "  --image 網址   以圖搜圖：用 Google Lens 辨識圖片網址，再搜尋（需要 SerpAPI 金鑰）");
+                + "  --no-expand    不做語意分析與第二次搜尋（每次查詢只用 1 次搜尋 API 額度）");
     }
 }

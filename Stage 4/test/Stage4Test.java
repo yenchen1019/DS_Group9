@@ -17,7 +17,7 @@ public class Stage4Test {
         testTermMatcher();
         testStage4();
         testLanguages();
-        testTextFileImage();
+        testLongText();
         testPipeline();
         System.out.println(failures == 0 ? "\n全部測試通過" : "\n失敗 " + failures + " 項");
         System.exit(failures == 0 ? 0 : 1);
@@ -138,13 +138,11 @@ public class Stage4Test {
             check("人名：沒有電影時找紀錄片", logs.stream().anyMatch(m -> m.contains("【紀錄片搜尋】")), true);
             check("人名：不找電影周邊", logs.stream().anyMatch(m -> m.contains("【周邊搜尋】")), false);
 
-            // 長文字、檔案：改用重點詞搜尋，並在結果提醒
+            // 長文字：改用重點詞搜尋，並在結果提醒
             Files.writeString(seeds, base + "/movie | 忠犬小八 | 狗 電影\n");
             String longText = "我昨天看了忠犬小八這部電影，忠犬小八真的很感人。忠犬小八每天都在車站等主人，大家一定要看忠犬小八。";
             SearchResult longR = ViewControl.getInstance().onSearch(longText, new SearchOptions(), null);
             check("長文字：改用重點詞搜尋", longR.notice() != null && longR.notice().contains("改用文中的重點詞搜尋：「忠犬小八」"), true);
-            SearchResult fileR = ViewControl.getInstance().onSearchFile("review.txt", longText.getBytes(StandardCharsets.UTF_8), new SearchOptions(), null);
-            check("檔案：用檔案內容的重點詞搜尋", fileR.notice() != null && fileR.notice().startsWith("檔案「review.txt」"), true);
 
             // 往下找的搜尋失敗：在送出紀錄片搜尋前刪掉 seeds 檔，之後的搜尋都會失敗，應保留第一次的結果
             Files.writeString(seeds, base + "/shop1 | 加大桌墊 | 桌墊\n" + base + "/shop2 | 滑鼠桌墊 | 桌墊\n");
@@ -286,6 +284,14 @@ public class Stage4Test {
         Tree vampire = new Tree(new Node("吸吸吸吸吸血鬼", "https://s.example/3", "吸血鬼電影"), uf);
         check("語意分析只看有完整查詢詞的網頁",
                 SearchKeywordCommand.treesForAnalysis(List.of(vampire, straw1, straw2), List.of("吸管")), List.of(straw1, straw2));
+        // 提到查詢詞的網頁不到 2 個時不做擴展（冷門人名：前幾名都是無關的電影網頁，會找到「人知」「原因」）
+        Tree unrelated1 = new Tree(new Node("我們的電影 - 維基百科", "https://zh.wikipedia.org/a", "不為人知的原因"), uf);
+        Tree unrelated2 = new Tree(new Node("學習的理由", "https://movies.example/b", "鮮為人知的原因"), uf);
+        Tree me = new Tree(new Node("中阮/申惟旻", "https://www.youtube.com/c", "高手觀摩"), uf);
+        check("提到查詢詞的網頁只有 1 個：不做擴展",
+                SearchKeywordCommand.treesForAnalysis(List.of(unrelated1, unrelated2, me), List.of("申惟旻")).isEmpty(), true);
+        check("提到查詢詞的網頁 0 個：不做擴展",
+                SearchKeywordCommand.treesForAnalysis(List.of(unrelated1, unrelated2), List.of("申惟旻")).isEmpty(), true);
 
         check("只留相關：拿掉沒有完整查詢詞的網站",
                 SearchKeywordCommand.keepOnlyRelated(List.of(vampire, straw1, straw2), List.of("吸管")), List.of(straw1, straw2));
@@ -300,8 +306,8 @@ public class Stage4Test {
                 SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm)"));
     }
 
-    /** 長文字、檔案、圖片：找重點詞 */
-    static void testTextFileImage() throws Exception {
+    /** 長文字：找重點詞 */
+    static void testLongText() throws Exception {
         QueryProcessor qp = new QueryProcessor(new KeywordDictionary());
         check("《》當成一個完整的詞", names(qp.parse("《為了與你相遇》 狗")), List.of("為了與你相遇", "狗"));
         check("短查詢不是長文字", ViewControl.isLongInput("有狗的動畫電影"), false);
@@ -314,25 +320,6 @@ public class Stage4Test {
         check("長文字重點詞：片名優先", terms.get(0), "為了與你相遇");
         check("長文字重點詞：主角", terms.contains("貝利"), true);
 
-        check("檔案：UTF-8 文字檔", FileText.extract("a.txt", "貝利的故事".getBytes(StandardCharsets.UTF_8)), "貝利的故事");
-        check("檔案：Big5 文字檔", FileText.extract("a.txt", "貝利的故事".getBytes("MS950")), "貝利的故事");
-        check("檔案：HTML 去掉標籤", FileText.extract("a.html", "<html><body><p>貝利</p></body></html>".getBytes(StandardCharsets.UTF_8)).trim(), "貝利");
-        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(bos)) {
-            zip.putNextEntry(new java.util.zip.ZipEntry("word/document.xml"));
-            zip.write("<w:document><w:body><w:p><w:r><w:t>為了與你相遇</w:t></w:r></w:p><w:p><w:r><w:t>貝利 &amp; 伊森</w:t></w:r></w:p></w:body></w:document>"
-                    .getBytes(StandardCharsets.UTF_8));
-        }
-        check("檔案：Word（.docx）", FileText.extract("a.docx", bos.toByteArray()), "為了與你相遇\n貝利 & 伊森");
-        boolean pdfRejected;
-        try { FileText.extract("a.pdf", new byte[]{1}); pdfRejected = false; } catch (IllegalArgumentException e) { pdfRejected = true; }
-        check("檔案：PDF 提示不支援", pdfRejected, true);
-
-        List<Node> lens = List.of(new Node("柴犬- 維基百科，自由的百科全書", "https://zh.wikipedia.org/wiki/x", "Wikipedia"),
-                new Node("Shiba Inu: Breed Care Guide | PetWorks", "https://petworks.example/x", "PetWorks"),
-                new Node("柴犬是凜然個性的犬種！通過視頻學習", "https://cooljapan.example/x", "cool japan videos"),
-                new Node("Programa 571 Raza Shiba Inu. - YouTube", "https://www.youtube.com/x", "YouTube"));
-        check("以圖搜圖：從相似網頁標題找出「柴犬」", ViewControl.imageKeyTerms(lens).contains("柴犬"), true);
         check("重點詞加「」後整個保留", names(qp.parse(ViewControl.quoteTerms(List.of("為了與你相遇", "貝利")))), List.of("為了與你相遇", "貝利"));
         check("非人名：柴犬", qp.buildSearchQuery("柴犬", qp.parse("柴犬")), "柴犬 電影");
     }

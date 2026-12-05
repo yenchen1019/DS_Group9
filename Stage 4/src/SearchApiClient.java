@@ -84,29 +84,6 @@ public class SearchApiClient {
     /** 動態取得候選網頁；回傳的 Node 已帶有標題、網址、摘要與原始名次 */
     private static final int MAX_QUERY_CHARS = 200;
 
-    /**
-     * 以圖搜圖：用 SerpAPI 的 Google Lens 找「外觀相似的網頁」（標題、網址、來源網站）。
-     * 圖片要有公開網址（Google 要能下載），目前只支援 SerpAPI。
-     */
-    public List<Node> searchImage(String imageUrl) throws IOException, InterruptedException {
-        if (provider != Provider.SERPAPI) {
-            throw new IOException("以圖搜圖需要 SerpAPI 金鑰（目前來源：" + describe() + "）");
-        }
-        if (imageUrl == null || !imageUrl.matches("(?i)https?://\\S+")) {
-            throw new IllegalArgumentException("請提供 http:// 或 https:// 開頭的圖片網址");
-        }
-        String url = "https://serpapi.com/search.json?engine=google_lens&type=visual_matches&hl=zh-tw&country=tw"
-                + "&url=" + enc(imageUrl) + "&api_key=" + enc(apiKey);
-        Map<String, Object> json = Json.obj(Json.parse(get(url, Map.of())));
-        List<Node> out = new ArrayList<>();
-        for (Object o : Json.arr(json.get("visual_matches"))) {
-            Map<String, Object> it = Json.obj(o);
-            out.add(new Node(Json.str(it, "title"), Json.str(it, "link"), Json.str(it, "source")));
-        }
-        for (int i = 0; i < out.size(); i++) out.get(i).setOriginalRank(i + 1);
-        return out;
-    }
-
     /** 用中文（台灣）的搜尋設定 */
     public List<Node> search(String query, int limit) throws IOException, InterruptedException {
         return search(query, limit, Language.ZH);
