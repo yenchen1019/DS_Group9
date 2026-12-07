@@ -342,12 +342,17 @@ public class SearchKeywordCommand extends AbstractCommand {
             + "家國地方面心手頭身口事物東西經過發現開關成行作用做看見想知道理動種樣點些分全同"
             + "公司民主義實情明意思部正名定問機給等起然只當最間裡外內打本加化性員場";
 
+    /** 拆字擦邊只用在短的詞（人名、物品名，6 個字以內） */
+    private static final int MAX_SPLIT_CHARS = 6;
+
     static List<String> charsToSplit(List<Keyword> keywords) {
         Set<String> out = new LinkedHashSet<>();
         for (Keyword k : keywords) {
             if (k.getCategory() != KeywordCategory.QUERY) continue;
             String name = k.getName();
-            if (name.codePointCount(0, name.length()) < 2) continue; // 單字查詢詞本身就會計分，不用再拆
+            int len = name.codePointCount(0, name.length());
+            if (len < 2) continue;                 // 單字查詢詞本身就會計分，不用再拆
+            if (len > MAX_SPLIT_CHARS) continue;   // 一整句話不拆：拆出「搜、尋、引、擎」只會讓不相關的網頁得分
             for (int i = 0; i < name.length(); i++) {
                 char c = name.charAt(i);
                 if (String.valueOf(c).matches("[\\u4e00-\\u9fa5]") && FILLER_CHARS.indexOf(c) < 0

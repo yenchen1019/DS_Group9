@@ -421,6 +421,7 @@ public class Stage4Test {
         check("《》當成一個完整的詞", names(qp.parse("《為了與你相遇》 狗")), List.of("為了與你相遇", "狗"));
         check("短查詢不是長文字", ViewControl.isLongInput("有狗的動畫電影"), false);
         check("有句號的一段話是長文字", ViewControl.isLongInput("最近看了一部關於狗的電影，主角是一隻會轉世的狗。"), true);
+        check("拆字：一整句話不拆", SearchKeywordCommand.charsToSplit(List.of(new Keyword("只是在測試搜尋引擎的一段文字", KeywordCategory.QUERY, 0))).isEmpty(), true);
 
         String review = "最近終於看了《為了與你相遇》，這部電影講的是一隻狗貝利的故事。貝利第一次出生時是一隻流浪狗，"
                 + "後來被小男孩伊森收養。貝利死去之後又轉世成警犬，每一次轉世都讓牠更了解人類。很多觀眾說看到貝利再次找到伊森的時候哭得很慘。"
