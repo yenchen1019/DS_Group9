@@ -257,6 +257,35 @@ public class SearchKeywordCommand extends AbstractCommand {
                                 firstPassTrees, secondPassTrees, searched);
                     }
                 }
+
+                // 第 5 步：找完還是沒有電影時，從目前所有結果找出「相關主題」再找它的電影
+                // 例如「烏拉呀哈」本身沒有電影，但網頁都在講「烏薩奇」「吉伊卡哇」→ 搜「烏薩奇 電影」
+                // 人名不做（冷門人名容易被拆字帶到無關的主題）
+                current = buildResults(concat(firstPassTrees, secondPassTrees), relatedTerms, queryWords, true);
+                if (!personQuery && !queryWords.isEmpty() && !hasType(keepOnlyRelated(current, queryWords), ResultType.MOVIE)) {
+                    List<Tree> pool = treesForAnalysis(dedupeByTitle(ranker.rank(concat(firstPassTrees, secondPassTrees)), true), queryWords);
+                    List<String> topics = new ArrayList<>(SemanticAnalyzer.extractExtendedKeywords(pool, keywords, 1, language));
+                    topics.removeIf(dictionary::contains);
+                    if (!topics.isEmpty()) {
+                        String topic = topics.get(0);
+                        addNotice("「" + base + "」沒有直接相關的電影，改找相關主題「" + topic + "」的電影");
+                        Map<String, KeywordCategory> topicCategories = new LinkedHashMap<>(scoringCategories);
+                        topicCategories.putIfAbsent(topic, KeywordCategory.EXTENDED);
+                        TermMatcher topicMatcher = new TermMatcher(topicCategories.keySet());
+                        String low = topic.toLowerCase(Locale.ROOT);
+                        queryWords.add(low);       // 講相關主題電影的網頁不一定提到原查詢詞，也要留下
+                        relatedTerms.add(low);
+                        keywords.add(new Keyword(topic, KeywordCategory.EXTENDED, 0));
+                        for (Tree t : concat(firstPassTrees, secondPassTrees)) {
+                            for (Node n : t.toList()) n.buildKeywords(topicMatcher, topicCategories);
+                            t.computeScore();
+                        }
+                        scoringMatcher = topicMatcher;
+                        scoringCategories = topicCategories;
+                        searchMore(topic + " " + language.getMovieWord(), "相關主題搜尋", scoringMatcher, scoringCategories,
+                                firstPassTrees, secondPassTrees, searched);
+                    }
+                }
             }
 
             // ================== 最終統整與排序 ==================

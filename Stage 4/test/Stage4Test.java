@@ -298,6 +298,12 @@ public class Stage4Test {
                 new Tree(new Node("申惟旻 中阮", "https://s3.example/3", "原因揭曉"), uf));
         List<String> shenExt = SemanticAnalyzer.extractExtendedKeywords(shenTrees, qp.parse("申惟旻"), 10);
         check("語意分析：一般詞「原因」不當延伸詞", shenExt.contains("原因"), false);
+        // 相關主題：「烏拉呀哈」的網頁都在講烏薩奇 → 找得到「烏薩奇」當相關主題
+        List<Tree> usagiTrees = List.of(
+                new Tree(new Node("我也有會講話的烏薩奇了！烏拉呀哈", "https://www.facebook.com/v/1", "烏拉呀哈呀哈烏拉 #吉伊卡哇 #烏薩奇"), uf),
+                new Tree(new Node("好喜歡烏薩奇這幾段語音包 烏拉呀哈", "https://www.threads.com/p/2", "吉伊卡哇 烏薩奇每天這樣烏拉呀哈"), uf));
+        List<String> usagiTopics = SemanticAnalyzer.extractExtendedKeywords(usagiTrees, qp.parse("烏拉呀哈"), 3);
+        check("相關主題：烏拉呀哈 → 烏薩奇或吉伊卡哇", usagiTopics.contains("烏薩奇") || usagiTopics.contains("吉伊卡哇"), true);
         check("語意分析：成語片段「人知」不當延伸詞", shenExt.contains("人知"), false);
         check("語意分析：有意義的「中阮」照常保留", shenExt.contains("中阮"), true);
         check("一般詞只擋完全相同的詞：「時間旅行」不算一般詞", SemanticAnalyzer.GENERIC_TERMS.contains("時間旅行"), false);
