@@ -80,7 +80,9 @@ public class ViewControl {
         List<Keyword> keywords = facade.getQueryProcessor(Language.detect(input)).parse(input);
         if (keywords.isEmpty()) throw new IllegalArgumentException("請輸入關鍵字");
         SearchResult result = facade.distribute("S", input, keywords, options, log);
-        if (cacheable) resultCache.put(cacheKey, result);
+        // 「直接搜尋」的對照結果沒拿到（例如網路逾時）時不存進快取，下次搜尋會再試一次
+        boolean baselineMissing = options.baseline && result.baselineQuery() != null && result.baseline().isEmpty();
+        if (cacheable && !baselineMissing) resultCache.put(cacheKey, result);
         return result;
     }
 

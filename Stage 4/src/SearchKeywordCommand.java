@@ -359,9 +359,13 @@ public class SearchKeywordCommand extends AbstractCommand {
                 futures.add(sitePool.submit(() -> buildTree(root, matcher, categories, pagePool)));
             }
             
+            // 所有網站同時下載，共用同一個截止時間：最慢只等 siteTimeoutSeconds，
+            // 不會因為一個一個等而累加成好幾分鐘
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(options.siteTimeoutSeconds);
             for (int i = 0; i < futures.size(); i++) {
                 try {
-                    Tree tree = futures.get(i).get(options.siteTimeoutSeconds, TimeUnit.SECONDS);
+                    long remaining = Math.max(0, deadline - System.nanoTime());
+                    Tree tree = futures.get(i).get(remaining, TimeUnit.NANOSECONDS);
                     parsedTrees.add(tree);
                 } catch (TimeoutException | ExecutionException e) {
                     futures.get(i).cancel(true);
