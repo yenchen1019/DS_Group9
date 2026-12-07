@@ -96,6 +96,13 @@ public class SearchKeywordCommand extends AbstractCommand {
 
             TermMatcher initialMatcher = new TermMatcher(initialCategories.keySet());
 
+            // 比較用的「直接搜尋」和第一次搜尋同時送出，不用等到最後才多等一次搜尋 API
+            String earlyCompare = queryProcessor.normalize(rawQuery);
+            CompletableFuture<List<Node>> baselineJob = null;
+            if (options.baseline && earlyCompare != null && !earlyCompare.isBlank() && !earlyCompare.equals(searchQuery)) {
+                baselineJob = CompletableFuture.supplyAsync(() -> fetchBaseline(earlyCompare));
+            }
+
             // 執行第一次搜尋並取得候選網頁
             List<Tree> firstPassTrees = performSearchPass(searchQuery, initialMatcher, initialCategories, new HashSet<>());
 
@@ -249,7 +256,18 @@ public class SearchKeywordCommand extends AbstractCommand {
 
             // 候選網站數用「去掉重複標題之後」的數量，才會和畫面列出的網站對得上
             // ================== 比較用：直接搜尋原始查詢的前幾名 ==================
-            List<Node> baseline = options.baseline ? baselineFor(compareQuery) : List.of();
+            List<Node> baseline = List.of();
+            if (options.baseline) {
+                List<Node> early = null;
+                if (baselineJob != null && earlyCompare.equals(compareQuery)) {
+                    try {
+                        early = baselineJob.get(25, TimeUnit.SECONDS);
+                    } catch (TimeoutException | ExecutionException e) {
+                        baselineJob.cancel(true);
+                    }
+                }
+                baseline = early != null ? early.subList(0, Math.min(options.top, early.size())) : baselineFor(compareQuery);
+            }
 
             result = new SearchResult(rawQuery, language, searchQuery, secondQuery, notice, keywords, api.describe(),
                     finalRanked.size(), ranker.topN(finalRanked, options.top),
@@ -494,6 +512,15 @@ public class SearchKeywordCommand extends AbstractCommand {
      * 比較用：直接在搜尋引擎搜原始查詢（不補「電影」）時的前 top 名，也就是使用者不用我們的系統會看到的結果。
      * 擴大搜尋或第一次搜尋已經搜過同一個字串時直接沿用，不多花 API；失敗時回傳空清單，不影響搜尋結果。
      */
+    /** 在背景取得直接搜尋的前幾名；失敗時回傳 null，最後再由 baselineFor 重試一次 */
+    private List<Node> fetchBaseline(String query) {
+        try {
+            return copyRanked(api.search(query, options.top, language, options.cache));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private List<Node> baselineFor(String query) {
         if (query == null || query.isBlank()) return List.of();
         List<Node> raw = apiResults.get(query);
