@@ -771,8 +771,13 @@ public class SearchKeywordCommand extends AbstractCommand {
     /** 預告片、電影宣傳短片這種「在講某部電影」的影片算電影：標題有《片名》，標題或摘要也提到電影詞 */
     private static final String[] MOVIE_VIDEO_WORDS = {"電影", "預告", "導演", "上映", "主演", "院線", "trailer", "movie", "film"};
 
+    /** 影片標題直接寫著這些詞，就是在講電影（英文影片標題通常沒有《》） */
+    private static final Pattern MOVIE_VIDEO_TITLE = Pattern.compile(
+            "(?i).*(電影|預告|劇場版|電影版|\\bmovie\\b|\\bfilm\\b|\\btrailer\\b).*");
+
     static boolean isMovieVideo(Node root) {
         String title = root.getTitle() == null ? "" : root.getTitle();
+        if (MOVIE_VIDEO_TITLE.matcher(title).matches()) return true;
         if (!title.matches("(?s).*《[^》]+》.*")) return false;
         String head = (title + " " + root.getSnippet()).toLowerCase(Locale.ROOT);
         return Arrays.stream(MOVIE_VIDEO_WORDS).anyMatch(head::contains);

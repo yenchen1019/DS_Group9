@@ -120,7 +120,7 @@ public class WebServer {
             json.append('{');
             appendCommaDirect(json, "title", node.getTitle());
             appendComma(json, "url", node.getUrl());
-            appendComma(json, "typeLabel", baselineTypeLabel(node));
+            appendComma(json, "typeLabel", baselineTypeLabel(node, result));
             json.append('}');
             i++;
         }
@@ -170,6 +170,15 @@ public class WebServer {
             case VIDEO: return "影片";
             default: return "其他";
         }
+    }
+
+    /** 同一個網頁也在本系統的結果裡時，直接用本系統的分類，兩邊才公平（例如 Frozen 官方網站兩邊都算電影） */
+    static String baselineTypeLabel(Node node, SearchResult result) {
+        String key = SearchResult.compareKey(node.getUrl());
+        for (Tree tree : result.ranked()) {
+            if (SearchResult.compareKey(tree.getRoot().getUrl()).equals(key)) return typeLabel(tree.getType());
+        }
+        return baselineTypeLabel(node);
     }
 
     static String baselineTypeLabel(Node node) {
