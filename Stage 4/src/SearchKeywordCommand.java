@@ -294,6 +294,10 @@ public class SearchKeywordCommand extends AbstractCommand {
             List<Tree> finalRanked = buildResults(boManager.getBo(), relatedTerms, queryWords, false);
             if (!finalRanked.isEmpty() && keepOnlyRelated(finalRanked, queryWords).isEmpty()) {
                 addNotice("找不到完全符合「" + base + "」的網頁，以下是擦邊相關的結果");
+            } else if (!finalRanked.isEmpty() && finalRanked.stream().limit(options.top).noneMatch(t ->
+                    t.getType() == ResultType.MOVIE || t.getType() == ResultType.DOCUMENTARY || t.getType() == ResultType.MERCH)) {
+                // 真的找不到電影時老實說：下面列的只是跟這個詞最相關的網頁
+                addNotice("找不到跟「" + base + "」有關的電影、紀錄片或電影周邊，以下是跟「" + base + "」最相關的網頁");
             }
 
             // 候選網站數用「去掉重複標題之後」的數量，才會和畫面列出的網站對得上
