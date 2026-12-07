@@ -264,10 +264,10 @@ public class SearchKeywordCommand extends AbstractCommand {
                 current = buildResults(concat(firstPassTrees, secondPassTrees), relatedTerms, queryWords, true);
                 if (!personQuery && !queryWords.isEmpty() && !hasType(keepOnlyRelated(current, queryWords), ResultType.MOVIE)) {
                     List<Tree> pool = treesForAnalysis(dedupeByTitle(ranker.rank(concat(firstPassTrees, secondPassTrees)), true), queryWords);
-                    List<String> topics = new ArrayList<>(SemanticAnalyzer.extractExtendedKeywords(pool, keywords, 1, language));
+                    List<String> topics = new ArrayList<>(SemanticAnalyzer.extractExtendedKeywords(pool, keywords, 5, language));
                     topics.removeIf(dictionary::contains);
-                    if (!topics.isEmpty()) {
-                        String topic = topics.get(0);
+                    String topic = chooseTopic(pool, topics);
+                    if (topic != null) {
                         addNotice("「" + base + "」沒有直接相關的電影，改找相關主題「" + topic + "」的電影");
                         Map<String, KeywordCategory> topicCategories = new LinkedHashMap<>(scoringCategories);
                         topicCategories.putIfAbsent(topic, KeywordCategory.EXTENDED);
@@ -548,6 +548,29 @@ public class SearchKeywordCommand extends AbstractCommand {
         List<Tree> related = keepOnlyRelated(ranked, queryWords);
         if (!related.isEmpty()) ranked = related;
         return orderByType(ranker.filter(ranked, options.filter), queryWords);
+    }
+
+    /** 太籠統、不能當「相關主題」的詞（學校、公司這類，搜「大學 電影」只會跑偏） */
+    private static final Set<String> TOPIC_BLOCKLIST = Set.of(
+            "大學", "學校", "學生", "同學", "老師", "教授", "學院", "學系", "系所", "研究所", "碩士", "博士", "學年度",
+            "入學", "畢業", "公司", "集團", "企業", "新聞", "報導", "網站", "社團", "學會", "協會", "政府", "台灣", "臺灣");
+
+    /**
+     * 從候選詞挑一個「相關主題」：要出現在至少 2 個不同網站的網頁「標題」裡，而且不是籠統的詞。
+     * 例如烏拉呀哈的網頁標題都寫著「烏薩奇」→ 選烏薩奇；「大學」只出現在摘要或是籠統詞 → 不選。都不合格時回傳 null。
+     */
+    static String chooseTopic(List<Tree> pool, List<String> candidates) {
+        for (String c : candidates) {
+            if (TOPIC_BLOCKLIST.contains(c)) continue;
+            String low = c.toLowerCase(Locale.ROOT);
+            Set<String> hosts = new HashSet<>();
+            for (Tree t : pool) {
+                String title = t.getRoot().getTitle() == null ? "" : t.getRoot().getTitle().toLowerCase(Locale.ROOT);
+                if (title.contains(low)) hosts.add(Node.hostOf(t.getRoot().getUrl()));
+            }
+            if (hosts.size() >= 2) return c;
+        }
+        return null;
     }
 
     /** 在背景取得直接搜尋的前幾名；失敗時回傳 null，最後再由 baselineFor 重試一次 */

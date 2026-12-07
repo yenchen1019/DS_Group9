@@ -304,6 +304,14 @@ public class Stage4Test {
                 new Tree(new Node("好喜歡烏薩奇這幾段語音包 烏拉呀哈", "https://www.threads.com/p/2", "吉伊卡哇 烏薩奇每天這樣烏拉呀哈"), uf));
         List<String> usagiTopics = SemanticAnalyzer.extractExtendedKeywords(usagiTrees, qp.parse("烏拉呀哈"), 3);
         check("相關主題：烏拉呀哈 → 烏薩奇或吉伊卡哇", usagiTopics.contains("烏薩奇") || usagiTopics.contains("吉伊卡哇"), true);
+        check("相關主題：標題裡出現在 2 個網站的詞才選（烏薩奇）",
+                SearchKeywordCommand.chooseTopic(usagiTrees, List.of("烏薩奇")), "烏薩奇");
+        List<Tree> schoolTrees = List.of(
+                new Tree(new Node("申某某 熱門同學會", "https://a.example/1", "大學同學"), uf),
+                new Tree(new Node("某大學 碩專班名單", "https://b.example/2", "大學入學"), uf),
+                new Tree(new Node("某某大學 指導教授", "https://c.example/3", "大學"), uf));
+        check("相關主題：籠統的「大學」不選", SearchKeywordCommand.chooseTopic(schoolTrees, List.of("大學")), null);
+        check("相關主題：只在摘要出現的詞不選", SearchKeywordCommand.chooseTopic(usagiTrees, List.of("呀哈烏拉")), null);
         check("語意分析：成語片段「人知」不當延伸詞", shenExt.contains("人知"), false);
         check("語意分析：有意義的「中阮」照常保留", shenExt.contains("中阮"), true);
         check("一般詞只擋完全相同的詞：「時間旅行」不算一般詞", SemanticAnalyzer.GENERIC_TERMS.contains("時間旅行"), false);
