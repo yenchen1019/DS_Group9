@@ -1,13 +1,23 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const pad = (n) => String(n).padStart(2, '0')
 const fmtScore = (n) => Number(n || 0).toLocaleString('zh-TW', { maximumFractionDigits: 1 })
 
-function Curtains({ active }) {
+// 搜尋時布幕合上並顯示進度，結果回來再拉開
+const LOADING_STEPS = ['送出搜尋', '下載候選網站', '建網站樹、計算分數', '語意分析、找延伸詞', '重新排名']
+
+function Curtains({ phase, step }) {
   return (
-    <div className={`curtain-stage ${active ? 'is-opening' : ''}`} aria-hidden="true">
+    <div className={`curtain-stage is-${phase}`} aria-hidden="true">
       <div className="curtain curtain-left"><span /></div>
       <div className="curtain curtain-right"><span /></div>
+      {phase === 'closed' && (
+        <div className="curtain-message">
+          <span>NOW LOADING</span>
+          <strong>搜尋中…</strong>
+          <p>正在{LOADING_STEPS[step]}</p>
+        </div>
+      )}
     </div>
   )
 }
@@ -150,6 +160,18 @@ export default function App() {
   const [error, setError] = useState('')
   const [soundOn, setSoundOn] = useState(true)
   const [curtainKey, setCurtainKey] = useState(0)
+  const [curtain, setCurtain] = useState('none')   // none：沒有布幕；closed：搜尋中合上；opening：結果回來拉開
+  const [loadingStep, setLoadingStep] = useState(0)
+  const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  useEffect(() => {
+    if (curtain !== 'closed') return undefined
+    setLoadingStep(0)
+    const timer = window.setInterval(() => {
+      setLoadingStep((step) => Math.min(step + 1, LOADING_STEPS.length - 1))
+    }, 2500)
+    return () => window.clearInterval(timer)
+  }, [curtain])
   const audioRef = useRef(null)
 
   const playOpening = () => {
@@ -202,6 +224,10 @@ export default function App() {
     if (!term) return
     setLoading(true)
     setError('')
+    if (!reducedMotion) {
+      setCurtainKey((key) => key + 1)
+      setCurtain('closed')
+    }
 
     try {
       const controller = new AbortController()
@@ -215,16 +241,18 @@ export default function App() {
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || '搜尋失敗')
       setData(payload)
-      setCurtainKey((key) => key + 1)
       playOpening()
     } catch (caught) {
       setError(caught.name === 'AbortError' ? '搜尋逾時，請稍後再試或縮短關鍵字' : caught.message)
     } finally {
       setLoading(false)
+      // 成功或失敗都拉開布幕，不會卡在關著的狀態
+      if (!reducedMotion) {
+        setCurtainKey((key) => key + 1)
+        setCurtain('opening')
+      }
     }
   }
-
-  const reducedMotion = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
   return (
     <main className="cinema-shell">
@@ -273,7 +301,7 @@ export default function App() {
         </div>
       </section>
 
-      {data && !reducedMotion && <Curtains key={curtainKey} active={true} />}
+      {curtain !== 'none' && !reducedMotion && <Curtains key={curtainKey} phase={curtain} step={loadingStep} />}
     </main>
   )
 }

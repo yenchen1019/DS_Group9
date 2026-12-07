@@ -61,6 +61,13 @@ button,input { font:inherit; }
 
 .curtain-stage { position:fixed; z-index:20; inset:0; pointer-events:none; }.curtain { position:absolute; top:0; bottom:0; width:50.5%; background:repeating-linear-gradient(90deg,#65161a 0 14px,#861f22 14px 24px,#4a1013 24px 34px); box-shadow:0 0 35px #000; }.curtain-left { left:-50.5%; }.curtain-right { right:-50.5%; }.curtain-stage.is-opening .curtain-left { animation:coverThenLeft 1.6s cubic-bezier(.7,0,.2,1) both; }.curtain-stage.is-opening .curtain-right { animation:coverThenRight 1.6s cubic-bezier(.7,0,.2,1) both; }
 @keyframes coverThenLeft { 0%,28%{left:0} 100%{left:-50.5%} }@keyframes coverThenRight { 0%,28%{right:0} 100%{right:-50.5%} }
+.curtain-stage.is-closed .curtain-left { animation:closeLeft .7s cubic-bezier(.7,0,.2,1) both; }.curtain-stage.is-closed .curtain-right { animation:closeRight .7s cubic-bezier(.7,0,.2,1) both; }
+@keyframes closeLeft { from{left:-50.5%} to{left:0} }@keyframes closeRight { from{right:-50.5%} to{right:0} }
+.curtain-message { position:absolute; z-index:2; left:50%; top:50%; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; gap:8px; padding:28px 44px; border:2px solid var(--gold); border-radius:18px; background:rgba(13,9,8,.82); text-align:center; animation:fadeMessage .4s .5s both; }
+.curtain-message span { font-family:'Bebas Neue',sans-serif; letter-spacing:.3em; color:var(--gold); font-size:15px; }
+.curtain-message strong { font-family:'Noto Serif TC',serif; font-size:32px; color:var(--gold-soft); }
+.curtain-message p { margin:0; color:#e9d6bd; font-size:16px; }
+@keyframes fadeMessage { from{opacity:0} to{opacity:1} }
 
 @media (max-width:1050px) { .stage-inner { width:calc(100% - 120px); }.side-curtain { width:55px; }.results-layout { grid-template-columns:minmax(0,1fr) 220px; } }
 @media (max-width:780px) { .theater-header { height:220px; }.theater-header h1 { font-size:34px; }.stage-inner { width:calc(100% - 32px); }.side-curtain { display:none; }.reel-steps { grid-template-columns:repeat(3,1fr); }.reel-step:nth-child(n+4) { display:none; }.elapsed { width:120px; }.duel-board { grid-template-columns:1fr; }.duel-card { height:76px; }.results-layout { grid-template-columns:1fr; }.film-strip { min-height:0; }.ticket-card { grid-template-columns:56px minmax(0,1fr) 68px; }.spotlight { opacity:.5; } }
