@@ -388,6 +388,8 @@ public class Stage4Test {
         check("分類：YouTube 上的紀錄片仍算紀錄片", SearchKeywordCommand.classify(ytDoc, cup), ResultType.DOCUMENTARY);
         Tree setn = scoredTree("看電影杯子掉了", "https://www.setn.com/news/1", "電影 導演 上映 票房 電影 電影 杯子", tmc, tc);
         check("分類：新聞網站的生活新聞不算電影", SearchKeywordCommand.classify(setn, cup), ResultType.OTHER);
+        Tree premiere = scoredTree("杯子京都首映主角們盛裝出席", "https://news.tvbs.com.tw/life/1", "電影 首映 首映 首映 導演 電影院 取景 拍攝 杯子", tmc, tc);
+        check("分類：新聞標題寫著首映的報導算電影", SearchKeywordCommand.classify(premiere, cup), ResultType.MOVIE);
         Tree wiki = scoredTree("Category:杯子電影", "https://zh.wikipedia.org/wiki/x", "杯子題材電影", tmc, tc);
         check("分類：維基百科電影分類頁算電影", SearchKeywordCommand.classify(wiki, cup), ResultType.MOVIE);
         check("分數太低的紀錄片不算紀錄片", SearchKeywordCommand.classify(docCup, cup) == ResultType.DOCUMENTARY, false);

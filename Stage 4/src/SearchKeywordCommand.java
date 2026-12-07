@@ -857,6 +857,18 @@ public class SearchKeywordCommand extends AbstractCommand {
                 || k.getCategory() == KeywordCategory.FRANCHISE || k.getCategory() == KeywordCategory.MERCH));
     }
 
+    /** 新聞標題寫著電影活動（首映、上映、票房…）就是在報導電影，例如「末代武士京都首映主角們盛裝出席」；
+     *  只寫「看電影」的生活新聞不算，所以這裡不放「電影」兩個字 */
+    private static final String[] FILM_EVENT_WORDS = {
+            "首映", "上映", "試映", "票房", "預告", "影展", "金馬", "奧斯卡", "坎城", "殺青", "開拍", "劇照", "院線", "主演", "導演"
+    };
+
+    static boolean mentionsFilmEvent(String title) {
+        if (title == null) return false;
+        for (String w : FILM_EVENT_WORDS) if (title.contains(w)) return true;
+        return false;
+    }
+
     static boolean isMoviePage(Node root) {
         if (Ranker.isMovieSite(root.getUrl())) {
             return root.getKeywords().stream().anyMatch(k -> k.getCategory() == KeywordCategory.CORE);
@@ -864,7 +876,7 @@ public class SearchKeywordCommand extends AbstractCommand {
         // 網頁內容沒下載到（逾時）時只剩標題和摘要，電影詞不夠多也要認得出來：
         // 影城網站的節目頁，或標題、摘要直接寫著「劇場版」「電影版」的網頁，都是在講電影
         if (isCinemaSite(root.getUrl()) || mentionsFilmVersion(root)) return true;
-        if (Ranker.isNewsSite(root.getUrl()) && !root.getTitle().contains("《")) return false;
+        if (Ranker.isNewsSite(root.getUrl()) && !root.getTitle().contains("《") && !mentionsFilmEvent(root.getTitle())) return false;
         int hits = 0;
         Set<KeywordCategory> categories = EnumSet.noneOf(KeywordCategory.class);
         for (Keyword k : root.getKeywords()) {
