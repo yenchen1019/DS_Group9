@@ -785,7 +785,8 @@ public class SearchKeywordCommand extends AbstractCommand {
         // 標題/摘要就寫著紀錄片的先判斷：放在 YouTube 上的紀錄片仍算紀錄片
         if (documentary && mentionsDocumentary(root.getTitle() + " " + root.getSnippet())) return ResultType.DOCUMENTARY;
         if (isVideoUrl(root.getUrl())) return isMovieVideo(root) ? ResultType.MOVIE : ResultType.VIDEO;
-        if (isProductPage(root)) return ResultType.MERCH;
+        // 商品頁要跟電影有關才是「電影周邊」（八方雲集的冷凍水餃、雞蛋糕店的商品都不算）
+        if (isProductPage(root)) return isMovieMerch(root) ? ResultType.MERCH : ResultType.OTHER;
         // 只在正文提到紀錄片的，先看是不是電影頁（「十大狗狗電影」清單裡剛好有一部紀錄片，仍是電影頁）
         if (isMoviePage(root)) return ResultType.MOVIE;
         if (documentary) return ResultType.DOCUMENTARY;
@@ -805,7 +806,7 @@ public class SearchKeywordCommand extends AbstractCommand {
 
     /** 影片標題直接寫著這些詞，就是在講電影（英文影片標題通常沒有《》） */
     private static final Pattern MOVIE_VIDEO_TITLE = Pattern.compile(
-            "(?i).*(電影|預告|劇場版|電影版|\\bmovie\\b|\\bfilm\\b|\\btrailer\\b).*");
+            "(?i).*(電影|电影|預告|预告|劇場版|剧场版|電影版|电影版|\\bmovie\\b|\\bfilm\\b|\\btrailer\\b).*");
 
     static boolean isMovieVideo(Node root) {
         String title = root.getTitle() == null ? "" : root.getTitle();
@@ -849,6 +850,13 @@ public class SearchKeywordCommand extends AbstractCommand {
      * - 新聞網站要標題有《片名》才算（「看電影吸不到飲料」這種生活新聞不算）
      * - 其他網站：電影詞（查詢詞、延伸詞、拆字、周邊詞不算）出現 5 次以上，且分布在 2 種以上類別
      */
+    /** 商品頁有提到電影：核心電影詞、電影作品與角色、電影周邊詞，或標題寫著劇場版、電影版 */
+    static boolean isMovieMerch(Node root) {
+        if (mentionsFilmVersion(root)) return true;
+        return root.getKeywords().stream().anyMatch(k -> k.getCount() > 0 && (k.getCategory() == KeywordCategory.CORE
+                || k.getCategory() == KeywordCategory.FRANCHISE || k.getCategory() == KeywordCategory.MERCH));
+    }
+
     static boolean isMoviePage(Node root) {
         if (Ranker.isMovieSite(root.getUrl())) {
             return root.getKeywords().stream().anyMatch(k -> k.getCategory() == KeywordCategory.CORE);

@@ -188,11 +188,17 @@ public class WebServer {
         String text = (title + " " + snippet).toLowerCase(Locale.ROOT);
         String lowerUrl = url.toLowerCase(Locale.ROOT);
 
-        if (lowerUrl.matches(".*(youtube\\.com|youtu\\.be|reels).*|.*(trailer|預告片|影集片段).*")
-                || text.matches(".*(預告片|official trailer|影集片段|online watch|線上看).*")) return "影片";
+        // 影片網站：講電影的影片（標題寫著電影、預告、movie…）跟本系統一樣算「電影」，其他是一般影片
+        if (SearchKeywordCommand.isVideoUrl(url) || lowerUrl.matches(".*(youtube\\.com|youtu\\.be|reels|bilibili\\.com).*")) {
+            return SearchKeywordCommand.isMovieVideo(node) ? "電影" : "影片";
+        }
+        if (text.matches(".*(預告片|official trailer|影集片段|online watch|線上看).*")) return "影片";
         if (text.matches(".*(documentary|紀錄片|紀實).*")) return "紀錄片";
-        if (text.matches(".*(周邊|商品|公仔|dvd|blu-ray|藍光|桌墊|滑鼠墊|聯名|購買).*")
-                || lowerUrl.matches(".*(shop|store|product|mall|購物).*")) return "周邊";
+        // 商品要跟電影有關才算周邊（八方雲集的冷凍水餃不算）
+        boolean product = text.matches(".*(周邊|商品|公仔|dvd|blu-ray|藍光|桌墊|滑鼠墊|聯名|購買).*")
+                || lowerUrl.matches(".*(shop|store|product|mall|購物).*");
+        boolean aboutMovie = text.matches(".*(電影|电影|劇場版|動畫|角色|官方授權|dvd|blu-ray|藍光|movie|film|disney|迪士尼|marvel|漫威|皮克斯|pixar|吉卜力|ghibli).*");
+        if (product) return aboutMovie ? "周邊" : "其他";
 
         boolean wikiMovie = lowerUrl.matches(".*zh\\.wikipedia\\.org/.*")
                 && (title.contains("《") || title.matches(".*(電影|動畫片|動畫長片|電影列表|影集列表|紀錄片).*"));

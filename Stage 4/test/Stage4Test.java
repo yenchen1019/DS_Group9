@@ -367,6 +367,13 @@ public class Stage4Test {
         check("分類：有書名號但沒提到電影的影片仍是影片", SearchKeywordCommand.classify(bookVideo, cup), ResultType.VIDEO);
         Tree enVideo = scoredTree("Frozen (2013) Movie | Kristen Bell", "https://www.youtube.com/watch?v=en1", "Elsa and Anna", tmc, tc);
         check("分類：英文標題寫著 Movie 的影片算電影", SearchKeywordCommand.classify(enVideo, cup), ResultType.MOVIE);
+        Tree biliMovie = scoredTree("威震八方_电影_bilibili", "https://www.bilibili.com/video/BV1abc", "简介：恶霸横行", tmc, tc);
+        check("分類：簡體字「电影」的影片也算電影", SearchKeywordCommand.classify(biliMovie, cup), ResultType.MOVIE);
+        Tree foodShop = scoredTree("杯子雲集安心餐點｜冷凍商品", "https://shop.example/cup", "購物車 加入購物車 冷凍水餃", tmc, tc);
+        check("分類：跟電影無關的商品頁不算周邊", SearchKeywordCommand.classify(foodShop, cup) != ResultType.MERCH, true);
+        check("直接搜尋分類：跟電影無關的商品不算周邊", WebServer.baselineTypeLabel(new Node("八方雲集安心餐點｜冷凍商品", "https://www.8way.com.tw/product", "水餃、鍋貼")), "其他");
+        check("直接搜尋分類：電影藍光是周邊", WebServer.baselineTypeLabel(new Node("威震八方 藍光BD 商品", "https://www.ruten.com.tw/item/1", "電影藍光")), "周邊");
+        check("直接搜尋分類：講電影的影片算電影", WebServer.baselineTypeLabel(new Node("威震八方_电影_bilibili", "https://www.bilibili.com/bangumi/media/md1/", "简介")), "電影");
         Tree cinema = scoredTree("劇場版杯子(國語版)", "https://www.showtimes.com.tw/programs/12857/", "上映日期：2026-08-07", tmc, tc);
         check("分類：影城網站的節目頁算電影", SearchKeywordCommand.classify(cinema, cup), ResultType.MOVIE);
         Tree filmArticle = scoredTree("你看懂《杯子》了嗎？", "https://crossing.example/1", "這次推出的《劇場版杯子：人魚島的秘密》改編自原作", tmc, tc);
