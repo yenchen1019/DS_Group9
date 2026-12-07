@@ -87,7 +87,8 @@ function TicketCard({ item, index, searchQuery }) {
 }
 
 function ComparisonCards({ data }) {
-  const movieCount = (items = []) => items.filter((item) => item.typeLabel === '電影').length
+  // 跟電影有關：電影、紀錄片、電影周邊、影片都算，只有「其他」不算
+  const movieCount = (items = []) => items.filter((item) => item.typeLabel && item.typeLabel !== '其他').length
   return (
     <section className="duel-board">
       <article className="duel-card direct-card">
@@ -95,14 +96,14 @@ function ComparisonCards({ data }) {
           <span className="duel-eyebrow">直接搜尋</span>
           <h2>直接 Google 前 5 名</h2>
         </div>
-        <div className="movie-count"><strong>{movieCount(data.baseline)} / 5</strong><span>筆是電影</span></div>
+        <div className="movie-count"><strong>{movieCount(data.baseline)} / 5</strong><span>筆跟電影有關</span></div>
       </article>
       <article className="duel-card ours-card">
         <div className="duel-heading">
           <span className="duel-eyebrow">重新排名</span>
           <h2>郁見電影 前 5 名</h2>
         </div>
-        <div className="movie-count"><strong>{movieCount(data.results)} / 5</strong><span>筆是電影</span></div>
+        <div className="movie-count"><strong>{movieCount(data.results)} / 5</strong><span>筆跟電影有關</span></div>
       </article>
     </section>
   )
