@@ -179,48 +179,112 @@ export default function App() {
   }, [curtain])
   const audioRef = useRef(null)
 
-  const playOpening = () => {
-    if (!soundOn || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  // 頒獎典禮風格的音效（自己合成，不是金馬獎的配樂）：搜尋時小鼓滾奏，結果揭曉時鈸＋銅管號角
+  const rollRef = useRef(null)
+  const soundAllowed = () => soundOn && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  const getAudio = () => {
     const Context = window.AudioContext || window.webkitAudioContext
-    if (!Context) return
+    if (!Context) return null
     const ctx = audioRef.current || new Context()
     audioRef.current = ctx
+    if (ctx.state === 'suspended') ctx.resume()
+    return ctx
+  }
 
-    const duration = 0.65
-    const buffer = ctx.createBuffer(1, ctx.sampleRate * duration, ctx.sampleRate)
+  const noiseBuffer = (ctx, seconds) => {
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate)
     const samples = buffer.getChannelData(0)
-    for (let i = 0; i < samples.length; i++) {
-      const progress = i / samples.length
-      samples[i] = (Math.random() * 2 - 1) * (1 - progress)
-    }
-    const source = ctx.createBufferSource()
-    source.buffer = buffer
-    const filter = ctx.createBiquadFilter()
-    filter.type = 'bandpass'
-    filter.Q.value = 5
-    filter.frequency.setValueAtTime(300, ctx.currentTime)
-    filter.frequency.exponentialRampToValueAtTime(1800, ctx.currentTime + duration)
-    const gain = ctx.createGain()
-    gain.gain.setValueAtTime(0.0001, ctx.currentTime)
-    gain.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.05)
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration)
-    source.connect(filter).connect(gain).connect(ctx.destination)
-    source.start()
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
+    return buffer
+  }
 
-    const tones = [523, 659, 784]
-    tones.forEach((frequency, index) => {
-      const start = ctx.currentTime + 0.7 + index * 0.16
-      const oscillator = ctx.createOscillator()
-      const toneGain = ctx.createGain()
-      oscillator.type = 'triangle'
-      oscillator.frequency.value = frequency
-      toneGain.gain.setValueAtTime(0.0001, start)
-      toneGain.gain.exponentialRampToValueAtTime(0.09, start + 0.02)
-      toneGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28)
-      oscillator.connect(toneGain).connect(ctx.destination)
-      oscillator.start(start)
-      oscillator.stop(start + 0.3)
-    })
+  // 小鼓滾奏：每秒約 16 下，音量慢慢變大，最多滾 60 秒
+  const startDrumroll = () => {
+    if (!soundAllowed()) return
+    const ctx = getAudio()
+    if (!ctx) return
+    const master = ctx.createGain()
+    master.gain.setValueAtTime(0.0001, ctx.currentTime)
+    master.gain.exponentialRampToValueAtTime(0.05, ctx.currentTime + 0.4)
+    master.gain.linearRampToValueAtTime(0.12, ctx.currentTime + 20)
+    master.connect(ctx.destination)
+    const hit = noiseBuffer(ctx, 0.08)
+    for (let t = 0; t < 60; t += 1 / 16) {
+      const source = ctx.createBufferSource()
+      source.buffer = hit
+      const band = ctx.createBiquadFilter()
+      band.type = 'bandpass'
+      band.frequency.value = 1700
+      band.Q.value = 0.9
+      const g = ctx.createGain()
+      const at = ctx.currentTime + t
+      g.gain.setValueAtTime(0.9 + Math.random() * 0.2, at)
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.07)
+      source.connect(band).connect(g).connect(master)
+      source.start(at)
+      source.stop(at + 0.08)
+    }
+    rollRef.current = master
+  }
+
+  const stopDrumroll = () => {
+    const master = rollRef.current
+    const ctx = audioRef.current
+    rollRef.current = null
+    if (!master || !ctx) return
+    master.gain.cancelScheduledValues(ctx.currentTime)
+    master.gain.setValueAtTime(master.gain.value, ctx.currentTime)
+    master.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.15)
+    window.setTimeout(() => master.disconnect(), 300)
+  }
+
+  // 揭曉：鈸一聲，接著銅管號角「噹、噹、噹——噹！」
+  const playFanfare = () => {
+    if (!soundAllowed()) return
+    const ctx = getAudio()
+    if (!ctx) return
+    const now = ctx.currentTime
+
+    const cymbal = ctx.createBufferSource()
+    cymbal.buffer = noiseBuffer(ctx, 2)
+    const high = ctx.createBiquadFilter()
+    high.type = 'highpass'
+    high.frequency.value = 5000
+    const cg = ctx.createGain()
+    cg.gain.setValueAtTime(0.18, now)
+    cg.gain.exponentialRampToValueAtTime(0.0001, now + 1.8)
+    cymbal.connect(high).connect(cg).connect(ctx.destination)
+    cymbal.start(now)
+
+    const brass = (freqs, at, length, level) => {
+      const lp = ctx.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.frequency.setValueAtTime(900, at)
+      lp.frequency.linearRampToValueAtTime(2600, at + 0.08)
+      const g = ctx.createGain()
+      g.gain.setValueAtTime(0.0001, at)
+      g.gain.exponentialRampToValueAtTime(level, at + 0.04)
+      g.gain.setValueAtTime(level, at + length - 0.08)
+      g.gain.exponentialRampToValueAtTime(0.0001, at + length)
+      lp.connect(g).connect(ctx.destination)
+      freqs.forEach((f) => {
+        ;[-6, 6].forEach((cents) => {
+          const o = ctx.createOscillator()
+          o.type = 'sawtooth'
+          o.frequency.value = f
+          o.detune.value = cents
+          o.connect(lp)
+          o.start(at)
+          o.stop(at + length)
+        })
+      })
+    }
+    // 降 B 大調的號角：三個短音再一個長和弦
+    brass([233.08, 293.66, 349.23], now + 0.05, 0.16, 0.035)
+    brass([233.08, 293.66, 349.23], now + 0.25, 0.16, 0.035)
+    brass([233.08, 293.66, 349.23], now + 0.45, 0.16, 0.035)
+    brass([233.08, 293.66, 349.23, 466.16], now + 0.68, 1.5, 0.04)
   }
 
   const search = async (event) => {
@@ -233,6 +297,7 @@ export default function App() {
       setCurtainKey((key) => key + 1)
       setCurtain('closed')
     }
+    startDrumroll()
 
     try {
       const controller = new AbortController()
@@ -246,10 +311,12 @@ export default function App() {
       const payload = await response.json()
       if (!response.ok) throw new Error(payload.error || '搜尋失敗')
       setData(payload)
-      playOpening()
+      stopDrumroll()
+      playFanfare()
     } catch (caught) {
       setError(caught.name === 'AbortError' ? '搜尋逾時，請稍後再試或縮短關鍵字' : caught.message)
     } finally {
+      stopDrumroll()
       setLoading(false)
       // 成功或失敗都拉開布幕，不會卡在關著的狀態
       if (!reducedMotion) {
@@ -271,7 +338,7 @@ export default function App() {
           <form className="search-row" onSubmit={search}>
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="輸入電影關鍵字" aria-label="搜尋電影" />
             <button className="open-button" type="submit" disabled={loading}>{loading ? '搜尋中…' : '▶ 開演'}</button>
-            <button className="sound-button" type="button" onClick={() => setSoundOn((value) => !value)}>音效：{soundOn ? '開' : '關'}</button>
+            <button className="sound-button" type="button" onClick={() => { if (soundOn) stopDrumroll(); setSoundOn((value) => !value) }}>音效：{soundOn ? '開' : '關'}</button>
           </form>
         </div>
         <div className="bulb-row bulb-bottom" />
