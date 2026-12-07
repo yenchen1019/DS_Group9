@@ -50,7 +50,7 @@ function ScoreBars({ explanation }) {
   )
 }
 
-function TicketCard({ item, index }) {
+function TicketCard({ item, index, searchQuery }) {
   const move = item.originalRank > 0 ? item.originalRank - item.rank : 0
   const moveLabel = move > 0 ? `▲ ${move}` : move < 0 ? `▼ ${Math.abs(move)}` : '＝ 0'
   return (
@@ -58,7 +58,12 @@ function TicketCard({ item, index }) {
       <aside className="ticket-rank">
         <div className="rank-number">{pad(item.rank)}</div>
         <div className={`rank-move ${move > 0 ? 'up' : ''}`}>{moveLabel}</div>
-        <div className="original-rank">原 {item.originalRank ? `#${item.originalRank}` : '新'}</div>
+        {/* 原排名：我們送出的搜尋（例如「雞 電影」）裡 Google 原本的名次；第 11 名以後是延伸詞等後續搜尋才找到的 */}
+        <div className="original-rank" title={item.originalRank > 10 ? '延伸詞等後續搜尋才找到的網頁' : `Google 搜「${searchQuery}」時排第 ${item.originalRank} 名`}>
+          {!item.originalRank ? <>新找到</> : item.originalRank <= 10
+            ? <><small>Google</small>第 {item.originalRank} 名</>
+            : <><small>延伸搜尋</small>才找到</>}
+        </div>
       </aside>
       <div className="ticket-main">
         <div className="ticket-tags">
@@ -286,7 +291,7 @@ export default function App() {
                 <section className="ranking-column">
                   <h2 className="section-title">本系統排名</h2>
                   <div className="ticket-list">
-                    {data.results.map((item, index) => <TicketCard key={`${item.url}-${index}`} item={item} index={index} />)}
+                    {data.results.map((item, index) => <TicketCard key={`${item.url}-${index}`} item={item} index={index} searchQuery={data.searchQuery} />)}
                   </div>
                 </section>
                 <FilmStrip baseline={data.baseline} />
