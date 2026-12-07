@@ -135,6 +135,8 @@ public class Stage4Test {
             SearchResult enough = ViewControl.getInstance().onSearch("狗", top5, logs::add);
             check("有電影且滿 top 個：不再往下找", logs.stream().anyMatch(m -> m.contains("【紀錄片搜尋】")), false);
             check("有電影且滿 top 個：結果都是電影", enough.ranked().stream().allMatch(t -> t.getType() == ResultType.MOVIE), true);
+            check("第一次搜尋已有 top 筆電影：不做延伸搜尋", logs.stream().anyMatch(m -> m.contains("【擴展搜尋】")), false);
+            check("第一次搜尋已有 top 筆電影：記錄原因", logs.stream().anyMatch(m -> m.contains("不需要延伸搜尋")), true);
 
             Files.writeString(seeds, base + "/shop1 | 加大桌墊 | 桌墊\n" + base + "/shop2 | 滑鼠桌墊 | 桌墊\n");
             SearchOptions top2 = new SearchOptions();

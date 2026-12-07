@@ -154,13 +154,26 @@ public class SearchKeywordCommand extends AbstractCommand {
             String base = searchBase;   // 往下找（紀錄片、周邊、擴大搜尋）用的查詢；有相近寫法時用相近寫法
 
             // 第二次之後的搜尋失敗（API 額度用完、網路不穩…）時保留已取得的結果，不讓整個搜尋失敗
+            // 第一次搜尋就已經有 top 筆「提到查詢詞的電影網頁」：結果夠了，不做語意分析和延伸搜尋，省時間也省 API 額度
+            long firstPassMovies = keepOnlyRelated(buildResults(firstPassTrees, relatedTerms, queryWords, true), queryWords)
+                    .stream().filter(t -> t.getType() == ResultType.MOVIE).count();
+            boolean enoughMovies = !queryWords.isEmpty() && firstPassMovies >= options.top;
+
             if (!options.expand) {
                 log.accept("【語意分析】已關閉擴展搜尋（--no-expand），只用第一次搜尋的結果。");
+            } else if (enoughMovies) {
+                log.accept("【語意分析】第一次搜尋已經有 " + firstPassMovies + " 筆提到「" + base + "」的電影網頁，不需要延伸搜尋。");
             } else {
                 // 第 1 步：找電影（語意分析找延伸詞，再搜一次）
                 try {
-                    if (!firstPassRanked.isEmpty()) {
-                        log.accept("【語意分析】開始從初步結果擷取延伸關鍵字...");
+                    // 第一次搜尋已經有 top 筆提到查詢詞的電影網頁就夠了，不做延伸搜尋（省時間也省搜尋 API）
+                    long movieHits = buildResults(firstPassTrees, relatedTerms, queryWords, true).stream()
+                            .filter(t -> t.getType() == ResultType.MOVIE && containsQueryWord(t, queryWords))
+                            .count();
+                    if (!firstPassRanked.isEmpty() && movieHits >= options.top) {
+                        log.accept("【語意分析】第一次搜尋已有 " + movieHits + " 筆電影網頁，不需要延伸搜尋");
+                    } else if (!firstPassRanked.isEmpty()) {
+                        log.accept("【語意分析】第一次搜尋只有 " + movieHits + " 筆電影網頁，開始從初步結果擷取延伸關鍵字...");
                         List<String> extendedTerms = new ArrayList<>(SemanticAnalyzer.extractExtendedKeywords(
                                 treesForAnalysis(firstPassRanked, queryWords), keywords, 2, language));
 
@@ -508,10 +521,6 @@ public class SearchKeywordCommand extends AbstractCommand {
         return orderByType(ranker.filter(ranked, options.filter), queryWords);
     }
 
-    /**
-     * 比較用：直接在搜尋引擎搜原始查詢（不補「電影」）時的前 top 名，也就是使用者不用我們的系統會看到的結果。
-     * 擴大搜尋或第一次搜尋已經搜過同一個字串時直接沿用，不多花 API；失敗時回傳空清單，不影響搜尋結果。
-     */
     /** 在背景取得直接搜尋的前幾名；失敗時回傳 null，最後再由 baselineFor 重試一次 */
     private List<Node> fetchBaseline(String query) {
         try {
@@ -521,6 +530,10 @@ public class SearchKeywordCommand extends AbstractCommand {
         }
     }
 
+    /**
+     * 比較用：直接在搜尋引擎搜原始查詢（不補「電影」）時的前 top 名，也就是使用者不用我們的系統會看到的結果。
+     * 擴大搜尋或第一次搜尋已經搜過同一個字串時直接沿用，不多花 API；失敗時回傳空清單，不影響搜尋結果。
+     */
     private List<Node> baselineFor(String query) {
         if (query == null || query.isBlank()) return List.of();
         List<Node> raw = apiResults.get(query);
