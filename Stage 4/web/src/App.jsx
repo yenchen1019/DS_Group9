@@ -87,8 +87,10 @@ function TicketCard({ item, index, searchQuery }) {
 }
 
 function ComparisonCards({ data }) {
-  // 跟電影有關：電影、紀錄片、電影周邊、影片都算，只有「其他」不算
-  const movieCount = (items = []) => items.filter((item) => item.typeLabel && item.typeLabel !== '其他').length
+  // 跟電影有關：電影、紀錄片、電影周邊。講電影的影片（預告、片段）後端已經分成「電影」，
+  // 剩下分成「影片」的是一般影片（新聞、美食…），不算
+  const RELATED_TYPES = ['電影', '紀錄片', '周邊']
+  const movieCount = (items = []) => items.filter((item) => RELATED_TYPES.includes(item.typeLabel)).length
   return (
     <section className="duel-board">
       <article className="duel-card direct-card">
