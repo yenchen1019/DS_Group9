@@ -128,7 +128,7 @@ public final class KeywordDictionary {
     }
 
     private void loadChinese() {
-        put(KeywordCategory.CORE, "電影", "上映", "導演", "主演", "片長", "預告", "電影院");
+        put(KeywordCategory.CORE, "電影", "上映", "導演", "主演", "片長", "預告", "電影院", "劇場版", "電影版");
         // 負面詞：盜版線上看、博弈、色情網站常見的字；單獨的「線上看」不算（正版串流平台也會寫）
         put(KeywordCategory.NEGATIVE, "線上看小鴨", "小鴨影音", "免費線上看", "高清線上看", "線上看完整版", "盜版",
                 "娛樂城", "博弈", "百家樂", "老虎機", "運彩", "色情", "成人影片");

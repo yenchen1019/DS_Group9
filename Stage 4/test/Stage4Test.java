@@ -349,6 +349,10 @@ public class Stage4Test {
         check("分類：YouTube 電影預告片算電影", SearchKeywordCommand.classify(trailer, cup), ResultType.MOVIE);
         Tree bookVideo = scoredTree("《杯子大全》開箱", "https://www.youtube.com/watch?v=b1", "杯子開箱影片", tmc, tc);
         check("分類：有書名號但沒提到電影的影片仍是影片", SearchKeywordCommand.classify(bookVideo, cup), ResultType.VIDEO);
+        Tree cinema = scoredTree("劇場版杯子(國語版)", "https://www.showtimes.com.tw/programs/12857/", "上映日期：2026-08-07", tmc, tc);
+        check("分類：影城網站的節目頁算電影", SearchKeywordCommand.classify(cinema, cup), ResultType.MOVIE);
+        Tree filmArticle = scoredTree("你看懂《杯子》了嗎？", "https://crossing.example/1", "這次推出的《劇場版杯子：人魚島的秘密》改編自原作", tmc, tc);
+        check("分類：摘要寫著劇場版的文章算電影", SearchKeywordCommand.classify(filmArticle, cup), ResultType.MOVIE);
         check("分類：其他相關", SearchKeywordCommand.classify(other, cup), ResultType.OTHER);
         check("排列：電影 > 紀錄片 > 周邊 > 影片 > 其他",
                 SearchKeywordCommand.orderByType(List.of(other, video, merch, doc, movie), cup),

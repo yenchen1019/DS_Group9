@@ -736,6 +736,25 @@ public class SearchKeywordCommand extends AbstractCommand {
         return Arrays.stream(MOVIE_VIDEO_WORDS).anyMatch(head::contains);
     }
 
+    /** 影城網站（威秀、秀泰、國賓、喜樂時代、美麗華）：網頁幾乎都是電影的節目頁 */
+    private static final String[] CINEMA_SITES = {
+            "vscinemas.com.tw", "showtimes.com.tw", "ambassador.com.tw", "u-movie.com.tw", "miramarcinemas.tw"
+    };
+
+    static boolean isCinemaSite(String url) {
+        String host = Node.hostOf(url);
+        for (String s : CINEMA_SITES) {
+            if (host.equals(s) || host.endsWith("." + s)) return true;
+        }
+        return false;
+    }
+
+    /** 標題或摘要寫著「劇場版」「電影版」（例如《劇場版吉伊卡哇人魚島的秘密》） */
+    static boolean mentionsFilmVersion(Node root) {
+        String head = (root.getTitle() == null ? "" : root.getTitle()) + " " + (root.getSnippet() == null ? "" : root.getSnippet());
+        return head.contains("劇場版") || head.contains("電影版");
+    }
+
     static boolean isVideoUrl(String url) {
         if (UrlFilter.isShortVideoUrl(url)) return true;
         String host = Node.hostOf(url);
@@ -755,6 +774,9 @@ public class SearchKeywordCommand extends AbstractCommand {
         if (Ranker.isMovieSite(root.getUrl())) {
             return root.getKeywords().stream().anyMatch(k -> k.getCategory() == KeywordCategory.CORE);
         }
+        // 網頁內容沒下載到（逾時）時只剩標題和摘要，電影詞不夠多也要認得出來：
+        // 影城網站的節目頁，或標題、摘要直接寫著「劇場版」「電影版」的網頁，都是在講電影
+        if (isCinemaSite(root.getUrl()) || mentionsFilmVersion(root)) return true;
         if (Ranker.isNewsSite(root.getUrl()) && !root.getTitle().contains("《")) return false;
         int hits = 0;
         Set<KeywordCategory> categories = EnumSet.noneOf(KeywordCategory.class);
