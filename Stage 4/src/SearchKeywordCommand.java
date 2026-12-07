@@ -710,7 +710,7 @@ public class SearchKeywordCommand extends AbstractCommand {
         boolean documentary = Ranker.adjustedScore(tree) >= MIN_DOCUMENTARY_SCORE && isDocumentaryAbout(tree, queryWords);
         // 標題/摘要就寫著紀錄片的先判斷：放在 YouTube 上的紀錄片仍算紀錄片
         if (documentary && mentionsDocumentary(root.getTitle() + " " + root.getSnippet())) return ResultType.DOCUMENTARY;
-        if (isVideoUrl(root.getUrl())) return ResultType.VIDEO;
+        if (isVideoUrl(root.getUrl())) return isMovieVideo(root) ? ResultType.MOVIE : ResultType.VIDEO;
         if (isProductPage(root)) return ResultType.MERCH;
         // 只在正文提到紀錄片的，先看是不是電影頁（「十大狗狗電影」清單裡剛好有一部紀錄片，仍是電影頁）
         if (isMoviePage(root)) return ResultType.MOVIE;
@@ -724,6 +724,16 @@ public class SearchKeywordCommand extends AbstractCommand {
         List<Tree> out = new ArrayList<>(ranked);
         out.sort(Comparator.comparing(Tree::getType));   // List.sort 是穩定排序，同類保持分數順序
         return out;
+    }
+
+    /** 預告片、電影宣傳短片這種「在講某部電影」的影片算電影：標題有《片名》，標題或摘要也提到電影詞 */
+    private static final String[] MOVIE_VIDEO_WORDS = {"電影", "預告", "導演", "上映", "主演", "院線", "trailer", "movie", "film"};
+
+    static boolean isMovieVideo(Node root) {
+        String title = root.getTitle() == null ? "" : root.getTitle();
+        if (!title.matches("(?s).*《[^》]+》.*")) return false;
+        String head = (title + " " + root.getSnippet()).toLowerCase(Locale.ROOT);
+        return Arrays.stream(MOVIE_VIDEO_WORDS).anyMatch(head::contains);
     }
 
     static boolean isVideoUrl(String url) {

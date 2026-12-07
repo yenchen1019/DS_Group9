@@ -343,6 +343,12 @@ public class Stage4Test {
         check("分類：電影周邊", SearchKeywordCommand.classify(merch, cup), ResultType.MERCH);
         check("分類：YouTube 影片", SearchKeywordCommand.classify(video, cup), ResultType.VIDEO);
         check("分類：Reels", SearchKeywordCommand.classify(reel, cup), ResultType.VIDEO);
+        Tree movieReel = scoredTree("11.13《杯子人生》影后真槍實彈上陣", "https://www.instagram.com/reel/abc/", "導演拍攝杯子的故事", tmc, tc);
+        check("分類：講某部電影的宣傳短片算電影", SearchKeywordCommand.classify(movieReel, cup), ResultType.MOVIE);
+        Tree trailer = scoredTree("《杯子人生》正式預告", "https://www.youtube.com/watch?v=t1", "杯子", tmc, tc);
+        check("分類：YouTube 電影預告片算電影", SearchKeywordCommand.classify(trailer, cup), ResultType.MOVIE);
+        Tree bookVideo = scoredTree("《杯子大全》開箱", "https://www.youtube.com/watch?v=b1", "杯子開箱影片", tmc, tc);
+        check("分類：有書名號但沒提到電影的影片仍是影片", SearchKeywordCommand.classify(bookVideo, cup), ResultType.VIDEO);
         check("分類：其他相關", SearchKeywordCommand.classify(other, cup), ResultType.OTHER);
         check("排列：電影 > 紀錄片 > 周邊 > 影片 > 其他",
                 SearchKeywordCommand.orderByType(List.of(other, video, merch, doc, movie), cup),
