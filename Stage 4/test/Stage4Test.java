@@ -390,6 +390,18 @@ public class Stage4Test {
         check("分類：新聞網站的生活新聞不算電影", SearchKeywordCommand.classify(setn, cup), ResultType.OTHER);
         Tree premiere = scoredTree("杯子京都首映主角們盛裝出席", "https://news.tvbs.com.tw/life/1", "電影 首映 首映 首映 導演 電影院 取景 拍攝 杯子", tmc, tc);
         check("分類：新聞標題寫著首映的報導算電影", SearchKeywordCommand.classify(premiere, cup), ResultType.MOVIE);
+        check("Google 轉址：goto 網址要換掉", SearchApiClient.isGoogleRedirect("https://www.google.com/goto?url=CAESbQ"), true);
+        check("Google 轉址：一般網址不用換", SearchApiClient.isGoogleRedirect("https://www.google.com/search?q=x"), false);
+        check("Google 轉址：/url?q= 直接解出目標", SearchApiClient.unwrapPlainRedirect("https://www.google.com/url?q=https%3A%2F%2Fyololab.net%2Fa&sa=U"), "https://yololab.net/a");
+        check("Google 轉址：從 Location 標頭取得", SearchApiClient.targetFromResponse("https://th.wikipedia.org/wiki/x", ""), "https://th.wikipedia.org/wiki/x");
+        check("Google 轉址：從轉址頁面的 HTML 取得", SearchApiClient.targetFromResponse(null,
+                "<meta content=\"0;url=https://www.gstatic.com/a\"><a href=\"https://central.co.th/chiikawa?a=1&amp;b=2\">"), "https://central.co.th/chiikawa?a=1&b=2");
+        Tree listBlog = scoredTree("十部跟杯子有關的時空旅行電影", "https://vocus.example/1", "天能、你的名字", tmc, tc);
+        check("分類：標題寫著電影的文章算電影", SearchKeywordCommand.classify(listBlog, cup), ResultType.MOVIE);
+        Tree snippetFilm = scoredTree("杯子的故事", "https://blog.example/2", "這部片在蘇丹斯電影節首映，講一個杯子的旅程", tmc, tc);
+        check("分類：摘要寫著首映的網頁算電影", SearchKeywordCommand.classify(snippetFilm, cup), ResultType.MOVIE);
+        check("直接搜尋分類：標題寫著電影的文章算電影", WebServer.baselineTypeLabel(new Node("6部狗奴必催淚電影", "https://www.marieclaire.com.tw/1", "賽車狗")), "電影");
+        check("直接搜尋分類：生活新聞不算電影", WebServer.baselineTypeLabel(new Node("看電影杯子掉了", "https://www.setn.com/news/2", "電影院裡")), "其他");
         Tree wiki = scoredTree("Category:杯子電影", "https://zh.wikipedia.org/wiki/x", "杯子題材電影", tmc, tc);
         check("分類：維基百科電影分類頁算電影", SearchKeywordCommand.classify(wiki, cup), ResultType.MOVIE);
         check("分數太低的紀錄片不算紀錄片", SearchKeywordCommand.classify(docCup, cup) == ResultType.DOCUMENTARY, false);

@@ -207,6 +207,8 @@ public class WebServer {
                 || (lowerUrl.contains("zh.wikipedia.org")
                     && !text.matches(".*(電影|片名|上映|導演|主演).*")));
 
+        // 標題或摘要直接在講電影的，跟本系統用同一條規則（兩邊公平比較）
+        if (SearchKeywordCommand.mentionsMovie(node)) return "電影";
         if (explicitBiography) return "其他";
 
         boolean knownMoviePage = lowerUrl.matches(".*(imdb\\.com/title/|douban\\.com/subject/|movie\\.douban\\.com/subject/|catchplay\\.com/tw/video/|atmovies\\.com\\.tw/.*film.*|tmdb\\.org/movie/|themoviedb\\.org/movie/|letterboxd\\.com/film/|mtime\\.com/movie/).*");

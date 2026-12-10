@@ -125,11 +125,108 @@ public class SearchApiClient {
         String key = cacheKey(query, limit, lang);
         if (useCache && key != null) {
             List<Node> cached = cache.get(key);
-            if (cached != null) return cached;
+            if (cached != null) {
+                if (!hasGoogleRedirect(cached)) return cached;
+                List<Node> fixed = resolveGoogleRedirects(cached);   // 舊快取裡的 google.com/goto 網址也換掉
+                cache.put(key, fixed);
+                return fixed;
+            }
         }
-        List<Node> nodes = fetch(query, limit, lang);
+        List<Node> nodes = resolveGoogleRedirects(fetch(query, limit, lang));
         if (key != null) cache.put(key, nodes);
         return nodes;
+    }
+
+    // ================== Google 轉址網址 ==================
+    // SerpAPI 有時回傳 https://www.google.com/goto?url=CAES… 這種 Google 轉址網址，不是網頁真正的網址。
+    // 不換掉的話，所有結果的網站都變成 google.com：電影資料網站加權、新聞網站判斷、
+    // 語意分析的「跨網站」驗證都會失效，結果就變得很少、很不準。
+
+    /** 已經查過的轉址（同一次執行中不重複連線） */
+    private static final Map<String, String> REDIRECT_MEMO = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final HttpClient NO_REDIRECT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(4))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build();
+    private static final java.util.regex.Pattern REDIRECT_TARGET = java.util.regex.Pattern.compile(
+            "(?i)(?:url=|href=)[\"']?(https?://[^\"'<>\\s]+)");
+
+    static boolean isGoogleRedirect(String url) {
+        if (url == null) return false;
+        String host = Node.hostOf(url);
+        if (!(host.equals("google.com") || host.endsWith(".google.com") || host.matches("(www\\.)?google\\.[a-z.]+"))) return false;
+        String path = URI.create(url.replace(" ", "%20")).getPath();
+        return path != null && (path.equals("/goto") || path.equals("/url"));
+    }
+
+    private static boolean hasGoogleRedirect(List<Node> nodes) {
+        return nodes.stream().anyMatch(n -> isGoogleRedirect(n.getUrl()));
+    }
+
+    /** /url?q=https://… 這種網址本身就帶著目標，直接解出來；/goto?url=CAES… 是編碼過的，要連線才知道 */
+    static String unwrapPlainRedirect(String url) {
+        String query = URI.create(url.replace(" ", "%20")).getRawQuery();
+        if (query == null) return null;
+        for (String pair : query.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq < 0) continue;
+            String name = pair.substring(0, eq);
+            if (!name.equals("q") && !name.equals("url")) continue;
+            String value = java.net.URLDecoder.decode(pair.substring(eq + 1), StandardCharsets.UTF_8);
+            if (value.startsWith("http://") || value.startsWith("https://")) return value;
+        }
+        return null;
+    }
+
+    /** 從轉址回應（Location 標頭或轉址頁面的 HTML）找出真正的網址 */
+    static String targetFromResponse(String location, String body) {
+        if (location != null && location.startsWith("http") && !isGoogleRedirect(location)
+                && !Node.hostOf(location).endsWith("google.com")) return location;
+        if (body == null) return null;
+        java.util.regex.Matcher m = REDIRECT_TARGET.matcher(body);
+        while (m.find()) {
+            String u = m.group(1).replace("&amp;", "&");
+            if (!Node.hostOf(u).contains("google.") && !Node.hostOf(u).contains("gstatic.")) return u;
+        }
+        return null;
+    }
+
+    private static String resolveOne(String url) {
+        String plain = unwrapPlainRedirect(url);
+        if (plain != null) return plain;
+        return REDIRECT_MEMO.computeIfAbsent(url, u -> {
+            try {
+                HttpRequest req = HttpRequest.newBuilder(URI.create(u)).timeout(Duration.ofSeconds(5))
+                        .header("User-Agent", HtmlHandler.USER_AGENT).GET().build();
+                HttpResponse<String> res = NO_REDIRECT.send(req, HttpResponse.BodyHandlers.ofString());
+                String target = targetFromResponse(res.headers().firstValue("location").orElse(null), res.body());
+                return target != null ? target : u;
+            } catch (Exception e) {
+                return u;   // 換不到就保留原本的網址，至少標題和摘要還能用
+            }
+        });
+    }
+
+    /** 把結果裡的 Google 轉址網址換成真正的網址（同時連線，最多等幾秒） */
+    static List<Node> resolveGoogleRedirects(List<Node> nodes) {
+        if (!hasGoogleRedirect(nodes)) return nodes;
+        List<java.util.concurrent.CompletableFuture<String>> jobs = new ArrayList<>();
+        for (Node n : nodes) {
+            String url = n.getUrl();
+            jobs.add(isGoogleRedirect(url)
+                    ? java.util.concurrent.CompletableFuture.supplyAsync(() -> resolveOne(url))
+                    : java.util.concurrent.CompletableFuture.completedFuture(url));
+        }
+        List<Node> out = new ArrayList<>(nodes.size());
+        for (int i = 0; i < nodes.size(); i++) {
+            Node n = nodes.get(i);
+            String url = jobs.get(i).join();
+            if (url.equals(n.getUrl())) { out.add(n); continue; }
+            Node fixed = new Node(n.getTitle(), url, n.getSnippet());
+            fixed.setOriginalRank(n.getOriginalRank());
+            out.add(fixed);
+        }
+        return out;
     }
 
     /** 這個搜尋的快取存了幾分鐘；沒有快取時回傳 -1（給畫面顯示「使用快取」） */

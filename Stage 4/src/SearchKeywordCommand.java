@@ -857,16 +857,26 @@ public class SearchKeywordCommand extends AbstractCommand {
                 || k.getCategory() == KeywordCategory.FRANCHISE || k.getCategory() == KeywordCategory.MERCH));
     }
 
-    /** 新聞標題寫著電影活動（首映、上映、票房…）就是在報導電影，例如「末代武士京都首映主角們盛裝出席」；
-     *  只寫「看電影」的生活新聞不算，所以這裡不放「電影」兩個字 */
-    private static final String[] FILM_EVENT_WORDS = {
-            "首映", "上映", "試映", "票房", "預告", "影展", "金馬", "奧斯卡", "坎城", "殺青", "開拍", "劇照", "院線", "主演", "導演"
-    };
+    /**
+     * 標題或摘要直接在講電影（不靠內文的電影詞數量）：
+     * - 標題：寫著電影、首映、上映、影評、影展、票房、導演、movie、film…（「看電影」「電影院」先拿掉，生活新聞才不會被算進來）
+     * - 摘要：要更明確的詞（首映、上映、影評、影展、票房、片長、movie…，或《片名》加電影詞），只寫「電影很好看」不算
+     * - 新聞網站只看標題，因為新聞摘要常常順便提到電影
+     */
+    private static final Pattern MOVIE_TITLE = Pattern.compile(
+            "(?i).*(電影|电影|影評|影评|影展|電影節|首映|上映|試映|票房|預告|预告|劇照|殺青|開拍|院線|主演|導演|导演"
+            + "|奧斯卡|金馬|坎城|\\bmovies?\\b|\\bfilms?\\b|\\btrailer\\b).*");
+    private static final Pattern MOVIE_SNIPPET = Pattern.compile(
+            "(?is).*(影評|影评|影展|電影節|首映|上映|試映|票房|片長|院線|\\bmovie\\b|\\bfilm\\b|\\btrailer\\b"
+            + "|《[^》]{1,30}》[^。]{0,40}(電影|电影|導演|主演|上映|預告)"
+            + "|(電影|电影)[^。]{0,10}《[^》]{1,30}》).*");
 
-    static boolean mentionsFilmEvent(String title) {
-        if (title == null) return false;
-        for (String w : FILM_EVENT_WORDS) if (title.contains(w)) return true;
-        return false;
+    static boolean mentionsMovie(Node root) {
+        String title = root.getTitle() == null ? "" : root.getTitle().replace("看電影", "").replace("電影院", "");
+        if (MOVIE_TITLE.matcher(title).matches()) return true;
+        if (Ranker.isNewsSite(root.getUrl())) return false;
+        String snippet = root.getSnippet() == null ? "" : root.getSnippet();
+        return MOVIE_SNIPPET.matcher(snippet).matches();
     }
 
     static boolean isMoviePage(Node root) {
@@ -876,7 +886,8 @@ public class SearchKeywordCommand extends AbstractCommand {
         // 網頁內容沒下載到（逾時）時只剩標題和摘要，電影詞不夠多也要認得出來：
         // 影城網站的節目頁，或標題、摘要直接寫著「劇場版」「電影版」的網頁，都是在講電影
         if (isCinemaSite(root.getUrl()) || mentionsFilmVersion(root)) return true;
-        if (Ranker.isNewsSite(root.getUrl()) && !root.getTitle().contains("《") && !mentionsFilmEvent(root.getTitle())) return false;
+        if (mentionsMovie(root)) return true;
+        if (Ranker.isNewsSite(root.getUrl()) && !root.getTitle().contains("《")) return false;
         int hits = 0;
         Set<KeywordCategory> categories = EnumSet.noneOf(KeywordCategory.class);
         for (Keyword k : root.getKeywords()) {
