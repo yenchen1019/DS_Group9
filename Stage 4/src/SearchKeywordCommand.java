@@ -292,15 +292,7 @@ public class SearchKeywordCommand extends AbstractCommand {
             boManager.clear();
             for (Tree t : concat(firstPassTrees, secondPassTrees)) boManager.add(t);
             List<Tree> finalRanked = buildResults(boManager.getBo(), relatedTerms, queryWords, false);
-            if (!finalRanked.isEmpty() && keepOnlyRelated(finalRanked, queryWords).isEmpty()) {
-                addNotice("找不到完全符合「" + base + "」的網頁，以下是擦邊相關的結果");
-            } else if (!finalRanked.isEmpty() && finalRanked.stream().limit(options.top).noneMatch(t ->
-                    t.getType() == ResultType.MOVIE || t.getType() == ResultType.DOCUMENTARY || t.getType() == ResultType.MERCH)) {
-                // 真的找不到電影時老實說：下面列的只是跟這個詞最相關的網頁
-                addNotice("找不到跟「" + base + "」有關的電影、紀錄片或電影周邊，以下是跟「" + base + "」最相關的網頁");
-            }
 
-            // 候選網站數用「去掉重複標題之後」的數量，才會和畫面列出的網站對得上
             // ================== 比較用：直接搜尋原始查詢的前幾名 ==================
             List<Node> baseline = List.of();
             if (options.baseline) {
@@ -315,6 +307,19 @@ public class SearchKeywordCommand extends AbstractCommand {
                 baseline = early != null ? early.subList(0, Math.min(options.top, early.size())) : baselineFor(compareQuery);
             }
 
+            boolean noMovieAtAll = !finalRanked.isEmpty() && finalRanked.stream().limit(options.top).noneMatch(t ->
+                    t.getType() == ResultType.MOVIE || t.getType() == ResultType.DOCUMENTARY || t.getType() == ResultType.MERCH);
+            if ((noMovieAtAll || finalRanked.isEmpty()) && !baseline.isEmpty()) {
+                // 真的找不到跟電影有關的結果：不硬排，直接用 Google 的搜尋結果（順序和右邊一樣）
+                finalRanked = googleOrder(baseline, concat(firstPassTrees, secondPassTrees), scoringMatcher, scoringCategories, queryWords);
+                addNotice("找不到跟「" + base + "」有關的電影、紀錄片或電影周邊，以下直接列出 Google 的搜尋結果");
+            } else if (!finalRanked.isEmpty() && keepOnlyRelated(finalRanked, queryWords).isEmpty()) {
+                addNotice("找不到完全符合「" + base + "」的網頁，以下是擦邊相關的結果");
+            } else if (noMovieAtAll) {
+                // 沒有對照結果可用時，老實說：下面列的只是跟這個詞最相關的網頁
+                addNotice("找不到跟「" + base + "」有關的電影、紀錄片或電影周邊，以下是跟「" + base + "」最相關的網頁");
+            }
+
             result = new SearchResult(rawQuery, language, searchQuery, secondQuery, notice, keywords, api.describe(),
                     finalRanked.size(), ranker.topN(finalRanked, options.top),
                     System.currentTimeMillis() - startTime,
@@ -326,6 +331,34 @@ public class SearchKeywordCommand extends AbstractCommand {
         } catch (Exception e) {
             error = e;
         }
+    }
+
+    /**
+     * 照 Google 的順序列出結果：已經下載過的網頁沿用算好的分數和分類，
+     * 沒下載過的只用標題和摘要計分（不再另外連線，避免拖慢）。原排名設成 Google 的名次，畫面會顯示「＝0」。
+     */
+    private List<Tree> googleOrder(List<Node> google, List<Tree> fetched, TermMatcher matcher,
+                                   Map<String, KeywordCategory> categories, List<String> queryWords) {
+        Map<String, Tree> byUrl = new HashMap<>();
+        for (Tree t : fetched) byUrl.putIfAbsent(SearchResult.compareKey(t.getRoot().getUrl()), t);
+        List<Tree> out = new ArrayList<>();
+        Set<String> used = new HashSet<>();
+        for (int i = 0; i < google.size(); i++) {
+            Node g = google.get(i);
+            String key = SearchResult.compareKey(g.getUrl());
+            if (!used.add(key)) continue;
+            Tree t = byUrl.get(key);
+            if (t == null) {
+                Node root = new Node(g.getTitle(), g.getUrl(), g.getSnippet());
+                root.buildKeywords(matcher, categories);
+                t = new Tree(root, urlFilter);
+                t.computeScore();
+            }
+            t.getRoot().setOriginalRank(i + 1);
+            t.setType(classify(t, queryWords));
+            out.add(t);
+        }
+        return out;
     }
 
     /** 不拿來擦邊計分的虛字（在一般中文網頁出現頻率極高） */
