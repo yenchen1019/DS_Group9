@@ -16,7 +16,10 @@ public class Ranker {
             "rottentomatoes.com", "metacritic.com",            // 英文
             "filmaffinity.com", "sensacine.com",               // 西班牙文
             "movie.naver.com", "cine21.com", "kmdb.or.kr",     // 韓文
-            "eiga.com", "filmarks.com", "movies.yahoo.co.jp"   // 日文
+            "eiga.com", "filmarks.com", "movies.yahoo.co.jp",  // 日文
+            "filmstarts.de", "moviepilot.de", "kino.de",       // 德文
+            "allocine.fr", "senscritique.com",                 // 法文
+            "kinopoisk.ru", "kino-teatr.ru", "ivi.ru"          // 俄文
     };
     private static final double MOVIE_FACTOR = 2.0;
     private static final double MOVIE_BONUS = 30.0;

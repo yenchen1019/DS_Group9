@@ -25,6 +25,9 @@ public final class KeywordDictionary {
             case TH -> loadThai();
             case KO -> loadKorean();
             case JA -> loadJapanese();
+            case DE -> loadGerman();
+            case FR -> loadFrench();
+            case RU -> loadRussian();
         }
         loadShared();
     }
@@ -82,6 +85,53 @@ public final class KeywordDictionary {
         put(KeywordCategory.FRANCHISE, "Vengadores", "Hombre Araña", "Capitán América", "El Señor de los Anillos",
                 "El Rey León", "Mi Vecino Totoro");
         put(KeywordCategory.MERCH, "merchandising", "producto oficial", "licencia oficial", "coleccionable", "póster");
+    }
+
+    private void loadGerman() {
+        put(KeywordCategory.CORE, "Film", "Filme", "Kino", "Regie", "Regisseur", "Hauptrolle", "Darsteller",
+                "Trailer", "Filmografie", "Besetzung", "Spielfilm");
+        put(KeywordCategory.GENRE, "Animation", "Animationsfilm", "Zeichentrickfilm", "Horror", "Horrorfilm",
+                "Komödie", "Liebesfilm", "Science-Fiction", "Thriller", "Dokumentarfilm", "Drama");
+        put(KeywordCategory.RELEASE, "Kinostart", "Premiere", "Einspielergebnis", "im Kino");
+        put(KeywordCategory.BEHIND, "Dreharbeiten", "Drehbuch", "hinter den Kulissen");
+        put(KeywordCategory.AWARD, "Oscar", "Berlinale", "Goldener Bär", "Cannes", "bester Film");
+        put(KeywordCategory.REVIEW, "Kritik", "Filmkritik", "Rezension", "Bewertung");
+        put(KeywordCategory.PLOT, "Handlung", "Inhalt", "Spoiler", "Fortsetzung", "Ende erklärt");
+        put(KeywordCategory.FOOD, "Popcorn");
+        loadEnglishFranchises();
+        put(KeywordCategory.MERCH, "Merchandise", "Fanartikel", "Lizenzprodukt", "Sammlerstück", "Filmplakat");
+    }
+
+    private void loadFrench() {
+        put(KeywordCategory.CORE, "film", "films", "cinéma", "réalisateur", "réalisatrice", "réalisé par",
+                "acteur", "actrice", "bande-annonce", "filmographie", "casting");
+        put(KeywordCategory.GENRE, "animation", "film d'animation", "dessin animé", "horreur", "comédie",
+                "romance", "science-fiction", "thriller", "documentaire", "drame");
+        put(KeywordCategory.RELEASE, "sortie", "box-office", "avant-première", "au cinéma", "en salles");
+        put(KeywordCategory.BEHIND, "tournage", "scénario", "coulisses");
+        put(KeywordCategory.AWARD, "Oscar", "César", "Cannes", "Palme d'or", "meilleur film");
+        put(KeywordCategory.REVIEW, "critique", "critiques", "avis", "note des spectateurs", "Allociné");
+        put(KeywordCategory.PLOT, "synopsis", "intrigue", "spoiler", "fin expliquée", "suite");
+        put(KeywordCategory.FOOD, "pop-corn", "popcorn");
+        loadEnglishFranchises();
+        put(KeywordCategory.FRANCHISE, "Le Roi Lion", "Mon voisin Totoro", "Le Seigneur des anneaux");
+        put(KeywordCategory.MERCH, "produits dérivés", "licence officielle", "objet de collection", "affiche de film");
+    }
+
+    private void loadRussian() {
+        put(KeywordCategory.CORE, "фильм", "фильмы", "кино", "режиссёр", "режиссер", "в главной роли",
+                "актёр", "актер", "актриса", "трейлер", "фильмография", "в ролях");
+        put(KeywordCategory.GENRE, "мультфильм", "анимация", "ужасы", "комедия", "мелодрама", "фантастика",
+                "триллер", "документальный", "драма");
+        put(KeywordCategory.RELEASE, "премьера", "прокат", "кассовые сборы", "в кино", "дата выхода");
+        put(KeywordCategory.BEHIND, "съёмки", "съемки", "сценарий", "за кадром");
+        put(KeywordCategory.AWARD, "Оскар", "Канны", "Ника", "лучший фильм");
+        put(KeywordCategory.REVIEW, "рецензия", "рецензии", "отзывы", "рейтинг", "Кинопоиск", "критика");
+        put(KeywordCategory.PLOT, "сюжет", "спойлер", "продолжение", "концовка");
+        put(KeywordCategory.FOOD, "попкорн");
+        put(KeywordCategory.FRANCHISE, "Мстители", "Железный человек", "Человек-паук", "Гарри Поттер",
+                "Властелин колец", "Король Лев", "Тоторо");
+        put(KeywordCategory.MERCH, "мерч", "сувениры", "официальная продукция", "коллекционный", "постер");
     }
 
     private void loadThai() {

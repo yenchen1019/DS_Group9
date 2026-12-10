@@ -64,6 +64,12 @@ public class SemanticAnalyzer {
         "after", "before", "over", "than", "then", "there", "here", "just", "only", "also", "very", "like",
         "get", "one", "two", "first", "time", "year", "years", "day",
         "나오는", "나온", "같은", "관련", "모음", "정리", "보는", "보면", "에서", "으로",
+        "der", "die", "das", "und", "mit", "ein", "eine", "einen", "den", "dem", "des", "von", "für", "über",
+        "auf", "ist", "sind", "nicht", "auch", "wie", "zum", "zur", "bei", "nach", "aus", "alle", "neue",
+        "les", "une", "et", "avec", "pour", "sur", "dans", "aux", "est", "sont", "pas", "plus", "tout",
+        "tous", "nouveau", "meilleurs", "voir", "qui", "par", "ses", "cette",
+        "и", "в", "во", "на", "с", "со", "о", "об", "про", "для", "по", "из", "у", "к", "не", "что", "как",
+        "это", "все", "лучшие", "смотреть", "онлайн", "бесплатно", "года", "год",
         "및", "그리고", "있는", "하는", "대한", "위한", "이", "그", "저", "더", "최고", "추천", "보기", "다시보기",
         "무료", "공식", "영상");
 
@@ -288,6 +294,9 @@ public class SemanticAnalyzer {
         Set<String> out = new HashSet<>(List.of("電影", "影片", lang.getMovieWord().toLowerCase(Locale.ROOT)));
         if (lang == Language.EN) out.addAll(List.of("movie", "movies", "film", "films"));
         if (lang == Language.ES) out.addAll(List.of("película", "películas", "peli", "pelis", "cine"));
+        if (lang == Language.DE) out.addAll(List.of("film", "filme", "kino"));
+        if (lang == Language.FR) out.addAll(List.of("film", "films", "cinéma"));
+        if (lang == Language.RU) out.addAll(List.of("фильм", "фильмы", "фильма", "кино"));
         return out;
     }
 

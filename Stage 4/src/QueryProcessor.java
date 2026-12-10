@@ -21,7 +21,13 @@ public class QueryProcessor {
     private static final Set<String> LATIN_STOPWORDS = Set.of(
             "a", "an", "the", "of", "and", "or", "in", "on", "with", "about", "for", "to", "movie", "movies", "film",
             "films", "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "y", "o", "en", "con",
-            "sobre", "para", "por", "que", "película", "películas", "peli", "pelis");
+            "sobre", "para", "por", "que", "película", "películas", "peli", "pelis",
+            "der", "die", "das", "und", "mit", "ein", "eine", "über", "für", "von", "filme",   // 德文
+            "le", "les", "des", "du", "une", "et", "avec", "pour", "sur", "dans", "au", "aux");      // 法文
+    /** 俄文的停用詞 */
+    private static final Set<String> RUSSIAN_STOPWORDS = Set.of(
+            "и", "в", "во", "на", "с", "со", "о", "об", "про", "для", "по", "из", "у", "к", "не", "что", "как",
+            "фильм", "фильмы", "кино");
     /** 韓文查詢常見的非主題詞 */
     private static final Set<String> KOREAN_STOPWORDS = Set.of("나오는", "있는", "관련", "대한", "같은", "추천");
     /** 日文助詞：出現在片段中間就切開（犬の → 犬） */
@@ -177,6 +183,11 @@ public class QueryProcessor {
         // 拉丁字母（英文、西班牙文，含 á ñ 等）：去掉停用詞
         if (w0.matches("[\\p{IsLatin}\\p{Nd}'’&.-]+")) {
             if (!w0.isEmpty() && !LATIN_STOPWORDS.contains(w0.toLowerCase(Locale.ROOT))) out.add(w0);
+            return out;
+        }
+        // 西里爾字母（俄文）：以空格分詞，去掉停用詞
+        if (w0.matches("[\\p{IsCyrillic}\\p{Nd}'’-]+")) {
+            if (!RUSSIAN_STOPWORDS.contains(w0.toLowerCase(Locale.ROOT))) out.add(w0);
             return out;
         }
         // 韓文以空格分詞；泰文沒有空格也沒有可靠的連接詞，整段當一個查詢詞

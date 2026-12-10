@@ -465,6 +465,22 @@ public class Stage4Test {
         check("語言：韓文", Language.detect("강아지"), Language.KO);
         check("語言：日文（有假名）", Language.detect("犬の映画"), Language.JA);
         check("語言：日文（只有漢字但有「映画」）", Language.detect("犬 映画"), Language.JA);
+        check("語言：俄文", Language.detect("собака"), Language.RU);
+        check("語言：德文（特有字母）", Language.detect("Zeitreise für Kinder"), Language.DE);
+        check("語言：德文（常見單字）", Language.detect("Hund"), Language.DE);
+        check("語言：法文（特有字母）", Language.detect("voyage à travers le temps"), Language.FR);
+        check("語言：法文（常見單字）", Language.detect("chien"), Language.FR);
+        check("語言：西班牙文的 é 不會被當法文", Language.detect("película"), Language.ES);
+        check("語言：英文不受影響", Language.detect("time travel"), Language.EN);
+        QueryProcessor ruQp = new QueryProcessor(new KeywordDictionary(Language.RU));
+        check("俄文：補「фильм」再搜尋", ruQp.buildSearchQuery("собака", ruQp.parse("собака")), "собака фильм");
+        check("俄文：已經有「фильм」不再補", ruQp.buildSearchQuery("собака фильм", ruQp.parse("собака фильм")), "собака фильм");
+        QueryProcessor deQp = new QueryProcessor(new KeywordDictionary(Language.DE));
+        check("德文：補「Film」再搜尋", deQp.buildSearchQuery("Hund", deQp.parse("Hund")), "Hund Film");
+        QueryProcessor frQp = new QueryProcessor(new KeywordDictionary(Language.FR));
+        check("法文：電影詞在字典裡", new KeywordDictionary(Language.FR).lookup("bande-annonce"), KeywordCategory.CORE);
+        check("法文：補「film」再搜尋", frQp.buildSearchQuery("chien", frQp.parse("chien")), "chien film");
+        check("俄文：Google 設定為俄羅斯", Language.RU.getGl(), "ru");
 
         check("字典：英文 movie 是核心詞", new KeywordDictionary(Language.EN).lookup("movie"), KeywordCategory.CORE);
         check("字典：西班牙文 película 是核心詞", new KeywordDictionary(Language.ES).lookup("película"), KeywordCategory.CORE);
