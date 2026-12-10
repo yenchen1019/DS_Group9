@@ -155,7 +155,12 @@ public class SearchApiClient {
         if (url == null) return false;
         String host = Node.hostOf(url);
         if (!(host.equals("google.com") || host.endsWith(".google.com") || host.matches("(www\\.)?google\\.[a-z.]+"))) return false;
-        String path = URI.create(url.replace(" ", "%20")).getPath();
+        String path;
+        try {
+            path = URI.create(url.replace(" ", "%20")).getPath();
+        } catch (IllegalArgumentException e) {
+            path = url.replaceFirst("^https?://[^/]+", "").replaceFirst("[?#].*$", "");
+        }
         return path != null && (path.equals("/goto") || path.equals("/url"));
     }
 
@@ -165,8 +170,9 @@ public class SearchApiClient {
 
     /** /url?q=https://… 這種網址本身就帶著目標，直接解出來；/goto?url=CAES… 是編碼過的，要連線才知道 */
     static String unwrapPlainRedirect(String url) {
-        String query = URI.create(url.replace(" ", "%20")).getRawQuery();
-        if (query == null) return null;
+        int q = url.indexOf('?');
+        if (q < 0) return null;
+        String query = url.substring(q + 1).replaceFirst("#.*$", "");
         for (String pair : query.split("&")) {
             int eq = pair.indexOf('=');
             if (eq < 0) continue;

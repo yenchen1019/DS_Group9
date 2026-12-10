@@ -553,6 +553,9 @@ public class SearchKeywordCommand extends AbstractCommand {
     private List<Tree> buildResults(List<Tree> trees, List<String> relatedTerms, List<String> queryWords, boolean quiet) {
         List<Tree> candidates = new ArrayList<>();
         for (Tree t : trees) if (isBorderlineRelated(t, relatedTerms)) candidates.add(t);
+        // 一個網頁都沒有查詢詞時（例如泰文「จิอิกาวะ」，網頁寫的是「จิคาวะ」：同一個詞有不同拼法），
+        // 不要全部丟掉，保留搜尋引擎找到的結果，交給分數排序
+        if (candidates.isEmpty()) candidates.addAll(trees);
         List<Tree> ranked = dedupeByTitle(ranker.rank(candidates), quiet);
         List<Tree> related = keepOnlyRelated(ranked, queryWords);
         if (!related.isEmpty()) ranked = related;
@@ -806,7 +809,7 @@ public class SearchKeywordCommand extends AbstractCommand {
 
     /** 影片標題直接寫著這些詞，就是在講電影（英文影片標題通常沒有《》） */
     private static final Pattern MOVIE_VIDEO_TITLE = Pattern.compile(
-            "(?i).*(電影|电影|預告|预告|劇場版|剧场版|電影版|电影版|\\bmovie\\b|\\bfilm\\b|\\btrailer\\b).*");
+            "(?i).*(電影|电影|預告|预告|劇場版|剧场版|電影版|电影版|ภาพยนตร์|มูฟวี่|\\bmovie\\b|\\bfilm\\b|\\btrailer\\b).*");
 
     static boolean isMovieVideo(Node root) {
         String title = root.getTitle() == null ? "" : root.getTitle();
@@ -865,7 +868,7 @@ public class SearchKeywordCommand extends AbstractCommand {
      */
     private static final Pattern MOVIE_TITLE = Pattern.compile(
             "(?i).*(電影|电影|影評|影评|影展|電影節|首映|上映|試映|票房|預告|预告|劇照|殺青|開拍|院線|主演|導演|导演"
-            + "|奧斯卡|金馬|坎城|\\bmovies?\\b|\\bfilms?\\b|\\btrailer\\b).*");
+            + "|奧斯卡|金馬|坎城|ภาพยนตร์|มูฟวี่|\\bmovies?\\b|\\bfilms?\\b|\\btrailer\\b).*");
     private static final Pattern MOVIE_SNIPPET = Pattern.compile(
             "(?is).*(影評|影评|影展|電影節|首映|上映|試映|票房|片長|院線|\\bmovie\\b|\\bfilm\\b|\\btrailer\\b"
             + "|《[^》]{1,30}》[^。]{0,40}(電影|电影|導演|主演|上映|預告)"
