@@ -465,6 +465,9 @@ public class Stage4Test {
         check("語言：韓文", Language.detect("강아지"), Language.KO);
         check("語言：日文（有假名）", Language.detect("犬の映画"), Language.JA);
         check("語言：日文（只有漢字但有「映画」）", Language.detect("犬 映画"), Language.JA);
+        check("長文字：結尾的決定", ViewControl.findDecision("我想看跟貓有關的電影。可是貓片太療癒了，不然看恐怖片好了！可是我今天不想被嚇到欸。到底要選什麼啦……，好啦看鋼鐵人好了。"), "鋼鐵人");
+        check("長文字：開頭的決定", ViewControl.findDecision("我要看鋼鐵人，因為我最近很喜歡科技，而且主角很帥，他演得超級好"), "鋼鐵人");
+        check("長文字：一直猶豫沒有決定", ViewControl.findDecision("可是恐怖片好可怕，但愛情片又太浪漫了，會不會太無聊呢"), null);
         check("語言：俄文", Language.detect("собака"), Language.RU);
         check("語言：德文（特有字母）", Language.detect("Zeitreise für Kinder"), Language.DE);
         check("語言：德文（常見單字）", Language.detect("Hund"), Language.DE);
