@@ -56,6 +56,12 @@ public enum Language {
     private static final Set<String> FRENCH_WORDS = Set.of(
             "le", "les", "des", "du", "une", "et", "avec", "pour", "sur", "dans", "au", "aux",
             "chien", "chiens", "chat", "chats", "cinéma", "voyage", "amour");
+    /** 英文常見的單字：一整段英文文章裡會出現很多個，用來擋掉少數幾個外語字母造成的誤判 */
+    private static final Set<String> ENGLISH_WORDS = Set.of(
+            "the", "of", "and", "is", "are", "that", "this", "with", "for", "from", "was", "were", "have",
+            "has", "been", "which", "while", "by", "an", "as", "its", "their", "we", "our", "they", "it",
+            "not", "but", "can", "will", "these", "those", "there", "here", "about", "into", "than", "then");
+
     /** 西班牙文常見的單字（英文不會用） */
     private static final Set<String> SPANISH_WORDS = Set.of(
             "el", "la", "los", "las", "de", "del", "una", "con", "sobre", "para", "por", "película", "películas",
@@ -97,7 +103,7 @@ public enum Language {
     /** 拉丁字母的查詢：特有字母每個 2 分、常見單字每個 1 分，分數最高的語言勝出；都沒有就是英文 */
     private static Language latinLanguage(String text) {
         String low = text.toLowerCase(Locale.ROOT);
-        int es = 0, de = 0, fr = 0;
+        int es = 0, de = 0, fr = 0, en = 0;
         for (char c : low.toCharArray()) {
             if (SPANISH_CHARS.indexOf(c) >= 0) es += 2;
             if (GERMAN_CHARS.indexOf(c) >= 0) de += 2;
@@ -108,7 +114,10 @@ public enum Language {
             if (SPANISH_WORDS.contains(w)) es++;
             if (GERMAN_WORDS.contains(w)) de++;
             if (FRENCH_WORDS.contains(w)) fr++;
+            if (ENGLISH_WORDS.contains(w)) en++;
         }
+        // 一整段英文文章裡難免夾雜外語人名（Calmette-Guérin）；英文常見字明顯比較多時就是英文
+        if (en > es && en > de && en > fr) return EN;
         if (es == 0 && de == 0 && fr == 0) return EN;
         if (fr > es && fr >= de) return FR;
         if (de > es && de > fr) return DE;

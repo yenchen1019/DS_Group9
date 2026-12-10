@@ -475,6 +475,10 @@ public class Stage4Test {
         check("語言：法文（常見單字）", Language.detect("chien"), Language.FR);
         check("語言：西班牙文的 é 不會被當法文", Language.detect("película"), Language.ES);
         check("語言：英文不受影響", Language.detect("time travel"), Language.EN);
+        check("語言：夾雜外語人名的英文長文仍是英文",
+                Language.detect("Bacillus Calmette-Guérin is a classical agonist that has demonstrated strong effects in the treatment of cancer"), Language.EN);
+        check("語言：整句西班牙文不受影響", Language.detect("una película de perros que es muy buena"), Language.ES);
+        check("語言：整句法文不受影響", Language.detect("un film sur les chiens avec une belle histoire"), Language.FR);
         QueryProcessor ruQp = new QueryProcessor(new KeywordDictionary(Language.RU));
         check("俄文：補「фильм」再搜尋", ruQp.buildSearchQuery("собака", ruQp.parse("собака")), "собака фильм");
         check("俄文：已經有「фильм」不再補", ruQp.buildSearchQuery("собака фильм", ruQp.parse("собака фильм")), "собака фильм");
