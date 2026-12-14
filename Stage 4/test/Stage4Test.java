@@ -392,6 +392,10 @@ public class Stage4Test {
         check("分類：新聞標題寫著首映的報導算電影", SearchKeywordCommand.classify(premiere, cup), ResultType.MOVIE);
         Tree portal = scoredTree("首張顯微照片問世啟發新思路", "https://hlj.people.com.cn/n2/2020/c1.html", "拍攝 拍攝 拍攝 拍攝 拍攝 紀錄片 推薦 杯子", tmc, tc);
         check("分類：入口新聞網站的科學報導不算電影", SearchKeywordCommand.classify(portal, cup), ResultType.OTHER);
+        Tree docNews = scoredTree("杯子紀錄片上線", "https://hlj.people.com.cn/n2/2020/c2.html",
+                "紀錄片 電影 電影 電影 電影 電影 電影 電影 電影 電影 電影 導演 導演 導演 導演 導演 上映 上映 "
+                        + "杯子 杯子 杯子 杯子 杯子 杯子 杯子 杯子 杯子 杯子", tmc, tc);
+        check("分類：新聞網站標題寫著紀錄片仍算紀錄片", SearchKeywordCommand.classify(docNews, cup), ResultType.DOCUMENTARY);
         check("Google 轉址：goto 網址要換掉", SearchApiClient.isGoogleRedirect("https://www.google.com/goto?url=CAESbQ"), true);
         check("Google 轉址：一般網址不用換", SearchApiClient.isGoogleRedirect("https://www.google.com/search?q=x"), false);
         check("Google 轉址：/url?q= 直接解出目標", SearchApiClient.unwrapPlainRedirect("https://www.google.com/url?q=https%3A%2F%2Fyololab.net%2Fa&sa=U"), "https://yololab.net/a");

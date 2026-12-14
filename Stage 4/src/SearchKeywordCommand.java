@@ -323,8 +323,24 @@ public class SearchKeywordCommand extends AbstractCommand {
                 addNotice("找不到跟「" + base + "」有關的網頁，也取不到 Google 的搜尋結果，請換個說法再試一次");
             }
 
+            // 「候選網站數」只算我們自己找到的，不含底下補的 Google 結果
+            int ownCount = finalRanked.size();
+
+            // 自己找到的不滿 top 筆時，底下用 Google 的結果補滿（跳過已經出現過的網址）。
+            // 使用者下了篩選條件時不補，否則補上的網頁不符合條件，等於把篩選取消掉
+            boolean noFilter = options.filter == null || options.filter.isBlank();
+            if (noFilter && finalRanked.size() < options.top && !baseline.isEmpty()) {
+                finalRanked = fillWithGoogle(finalRanked, baseline, concat(firstPassTrees, secondPassTrees),
+                        scoringMatcher, scoringCategories, queryWords, options.top);
+                int added = finalRanked.size() - ownCount;
+                if (added > 0 && !noMovieAtAll && ownCount > 0) {
+                    addNotice("跟「" + base + "」有關的結果只有 " + ownCount + " 筆，下面 " + added
+                            + " 筆直接用 Google 的搜尋結果補上");
+                }
+            }
+
             result = new SearchResult(rawQuery, language, searchQuery, secondQuery, notice, keywords, api.describe(),
-                    finalRanked.size(), ranker.topN(finalRanked, options.top),
+                    ownCount, ranker.topN(finalRanked, options.top),
                     System.currentTimeMillis() - startTime,
                     options.baseline ? compareQuery : null, baseline);
 
@@ -340,6 +356,36 @@ public class SearchKeywordCommand extends AbstractCommand {
      * 照 Google 的順序列出結果：已經下載過的網頁沿用算好的分數和分類，
      * 沒下載過的只用標題和摘要計分（不再另外連線，避免拖慢）。原排名設成 Google 的名次，畫面會顯示「＝0」。
      */
+    /**
+     * 自己找到的結果不滿 top 筆時，照 Google 的順序把剩下的位子補滿，已經出現過的網址跳過。
+     * 補上的放在自己的結果後面，使用者看得出哪些是我們排的、哪些是補的。
+     */
+    private List<Tree> fillWithGoogle(List<Tree> ranked, List<Node> google, List<Tree> fetched,
+                                      TermMatcher matcher, Map<String, KeywordCategory> categories,
+                                      List<String> queryWords, int top) {
+        List<Tree> out = new ArrayList<>(ranked);
+        Set<String> used = new HashSet<>();
+        for (Tree t : out) used.add(SearchResult.compareKey(t.getRoot().getUrl()));
+        Map<String, Tree> byUrl = new HashMap<>();
+        for (Tree t : fetched) byUrl.putIfAbsent(SearchResult.compareKey(t.getRoot().getUrl()), t);
+        for (int i = 0; i < google.size() && out.size() < top; i++) {
+            Node g = google.get(i);
+            String key = SearchResult.compareKey(g.getUrl());
+            if (!used.add(key)) continue;
+            Tree t = byUrl.get(key);
+            if (t == null) {
+                Node root = new Node(g.getTitle(), g.getUrl(), g.getSnippet());
+                root.buildKeywords(matcher, categories);
+                t = new Tree(root, urlFilter);
+                t.computeScore();
+            }
+            t.getRoot().setOriginalRank(i + 1);
+            t.setType(classify(t, queryWords));
+            out.add(t);
+        }
+        return out;
+    }
+
     private List<Tree> googleOrder(List<Node> google, List<Tree> fetched, TermMatcher matcher,
                                    Map<String, KeywordCategory> categories, List<String> queryWords) {
         Map<String, Tree> byUrl = new HashMap<>();
@@ -828,6 +874,12 @@ public class SearchKeywordCommand extends AbstractCommand {
         if (isProductPage(root)) return isMovieMerch(root) ? ResultType.MERCH : ResultType.OTHER;
         // 只在正文提到紀錄片的，先看是不是電影頁（「十大狗狗電影」清單裡剛好有一部紀錄片，仍是電影頁）
         if (isMoviePage(root)) return ResultType.MOVIE;
+        // 新聞網站的報導只在正文順帶提到一次「紀錄片」，這篇本身不是紀錄片（和電影的判斷一致：
+        // 新聞網站要標題寫得明白才算），否則科學、社會新聞會被當成紀錄片
+        if (documentary && Ranker.isNewsSite(root.getUrl())
+                && !mentionsDocumentary(Objects.toString(root.getTitle(), "") + " " + Objects.toString(root.getSnippet(), ""))) {
+            return ResultType.OTHER;
+        }
         if (documentary) return ResultType.DOCUMENTARY;
         return ResultType.OTHER;
     }
