@@ -1,0 +1,383 @@
+網址檢查清單　共 150 筆（Gemini 75 + ChatGPT 75）
+做法：點開每個網址，打不開 / 404 / 連到完全不同的東西 → 在後面寫 0；正常打得開 → 寫 1
+把寫好的整段貼回群組就好
+
+============================================================
+【第 1 份】共 30 筆
+============================================================
+
+--- ChatGPT：鋼鐵人 ---
+[  ] 1. 鋼鐵人 Iron Man－開眼電影網
+     https://app2.atmovies.com.tw/film/fien00371746/
+[  ] 2. 鋼鐵人2 Iron Man 2－開眼電影網
+     https://mobileweb.atmovies.com.tw/app/film.cfm?action=filmdata&filmid=fien41228705
+[  ] 3. 鋼鐵人3 Iron Man 3－開眼電影網
+     https://mobileweb.atmovies.com.tw/app/film.cfm?action=filmdata&filmid=fius41300854
+[  ] 4. 復仇者聯盟 The Avengers－開眼電影網
+     https://app2.atmovies.com.tw/film/faen50848228/
+[  ] 5. 鋼鐵人 Iron Man－WOW!SCREEN 電影雜誌
+     https://www.wowscreen.com.tw/movie.php?movie_id=1373
+
+--- ChatGPT：周星馳 ---
+[  ] 1. 周星馳 Stephen Chow -- @movies【開眼電影網】
+     https://app2.atmovies.com.tw/star/sSC3002364/
+[  ] 2. Stephen Chow (I) - Actor, Producer, Writ
+     https://www.imdb.com/name/nm0159507/?showAllCredits=true
+[  ] 3. 周星馳 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/周星馳
+[  ] 4. Stephen Chow Movies List Rotten Tomatoes
+     https://www.rottentomatoes.com/celebrity/stephen_chow
+[  ] 5. 周星馳影視作品列表 - 維基百科
+     https://zh.wikipedia.org/wiki/周星馳影視作品列表
+
+--- Gemini：恐怖片 ---
+[  ] 1. 恐怖片 - 豆瓣电影分类排行榜
+     https://movie.douban.com/typerank?type_name=%E6%81%90%E6%80%96&type=20&interval_id=75:65&action=
+[  ] 2. 恐怖電影 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/%E6%81%90%E6%80%96%E9%9B%BB%E5%BD%B1
+[  ] 3. 膽小勿看！5部令人難忘的恐怖片經典畫面-- @movies【開眼電影網】
+     https://app2.atmovies.com.tw/eweekly/XX1704178836/
+[  ] 4. 鬼妻棺Tomb Watcher - 2025泰國恐怖片票房TOP3 - 開眼電影
+     http://m.atmovies.com.tw/app2/film.cfm?action=filmdata&filmid=ftth36689463
+[  ] 5. 主題：大家推薦歷屆看過最好看的恐怖片!! - movies【開眼電影】
+     http://bbs.atmovies.com.tw/bbs/bbs.cfm?action=view&c=103&s=95275&sa=
+
+--- Gemini：有狗的動畫電影 ---
+[  ] 1. 《犬之島》（Isle of Dogs）維基百科頁面
+     https://zh.wikipedia.org/wiki/%E7%8A%AC%E4%B9%8B%E5%B3%B6
+[  ] 2. 《天堂狗歷險記》（All Dogs Go to Heaven）維基百科頁面
+     https://zh.wikipedia.org/wiki/%E5%A4%A9%E5%A0%82%E7%8B%97%E6%AD%B7%E9%9A%AA%E8%A8%98
+[  ] 3. 《101忠狗》（One Hundred and One Dalmatians）維
+     https://zh.wikipedia.org/zh-tw/101%E5%BF%A0%E7%8B%97
+[  ] 4. 《超狗神探》（Dog Man）維基百科頁面
+     https://zh.wikipedia.org/wiki/%E8%B6%85%E7%8B%97%E7%A5%9E%E6%8E%A2_(%E9%9B%BB%E5%BD%B1
+[  ] 5. 《天堂狗歷險記》開眼電影網專頁
+     https://app2.atmovies.com.tw/film/faen60096787/
+
+--- Gemini：量子力學 ---
+[  ] 1. 关于量子力学的电影 - 豆瓣
+     https://3g.douban.com/tag/%E9%87%8F%E5%AD%90%E5%8A%9B%E5%AD%A6/movie
+[  ] 2. 量子力学揭秘- 电视剧- 豆瓣
+     https://m.douban.com/movie/subject/26274172/
+[  ] 3. 幽靈空間- 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/%E5%B9%BD%E9%9D%88%E7%A9%BA%E9%96%93
+[  ] 4. 幽冥- 维基百科，自由的百科全书
+     https://zh.wikipedia.org/zh-cn/%E5%B9%BD%E9%9D%88%E7%A9%BA%E9%96%93
+[  ] 5. 电影好玩量子力学神叨叨的- 彗星来的那一夜 - 豆瓣
+     https://m.douban.com/movie/review/7871842/
+
+--- ChatGPT：狗 ---
+[  ] 1. 狗陣 Black Dog－開眼電影網
+     https://pda.atmovies.com.tw/app2/film.cfm?action=filmdata&filmid=fbzh28131427
+[  ] 2. 忠犬八公 Hachiko－開眼電影網
+     https://app2.atmovies.com.tw/film/fjzh41854992/
+[  ] 3. 狗狗心事 All About My Dog－開眼電影網
+     https://mobileweb.atmovies.com.tw/app/film.cfm?action=filmdata&filmid=fajp45012460
+[  ] 4. 忠犬追殺令 White God－開眼電影網
+     https://pda.atmovies.com.tw/app2/film.cfm?action=filmdata&filmid=fwhu52844798
+[  ] 5. 乖狗狗－維基百科
+     https://zh.wikipedia.org/wiki/%E4%B9%96%E7%8B%97%E7%8B%97
+
+============================================================
+【第 2 份】共 30 筆
+============================================================
+
+--- ChatGPT：神隱少女 ---
+[  ] 1. 神隱少女 Spirited Away @movies【開眼電影網】
+     https://www.atmovies.com.tw/movie/fsen40245429/
+[  ] 2. 神隱少女 Spirited Away Rotten Tomatoes
+     https://www.rottentomatoes.com/m/spirited_away
+[  ] 3. Spirited Away (2001) BFI
+     https://www.bfi.org.uk/film/f25b5afd-4b55-598b-8bed-f284de120f94/spirited-away
+[  ] 4. 威秀影城－神隱少女
+     https://www.vscinemas.com.tw/VsWeb/film/detail.aspx?id=5515
+[  ] 5. 宮﨑駿《神隱少女》25周年將重返大銀幕 開眼電影網
+     https://app2.atmovies.com.tw/news/NF2611126224/
+
+--- ChatGPT：迪士尼 ---
+[  ] 1. 迪士尼電影資料庫
+     https://www.disney.lovesakura.com/mvdata/
+[  ] 2. 迪士尼電影資料庫（Ｃ）
+     https://www.disney.lovesakura.com/mvdata/c.htm
+[  ] 3. 迪士尼電影資料庫（Ｂ）
+     https://www.disney.lovesakura.com/mvdata/b.htm
+[  ] 4. 迪士尼電影資料庫（Ｄ）
+     https://www.disney.lovesakura.com/mvdata/d.htm
+[  ] 5. 迪士尼電影資料庫（Ｍ）
+     https://www.disney.lovesakura.com/mvdata/m.htm
+
+--- Gemini：郁方 ---
+[  ] 1. 郁方 -- @movies【開眼電影網】
+     https://app2.atmovies.com.tw/star/s002067565/
+[  ] 2. 郁芳 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/%E9%83%81%E8%8A%B3
+[  ] 3. 郁方 - Fang Yu - 豆瓣
+     https://m.douban.com/personage/27250274/
+[  ] 4. 郁方 - 台灣電影網
+     https://taiwancinema.bamid.gov.tw/Staff/PrintFrameContent?ContentUrl=81186
+[  ] 5. 郁方介绍_图片_作品 - 猫眼电影
+     https://i.maoyan.com/asgard/celebrity/190100
+
+--- Gemini：會轉世的狗 ---
+[  ] 1. 為了與你相遇(電影) - 維基百科
+     https://zh.wikipedia.org/wiki/%E7%82%BA%E4%BA%86%E8%88%87%E4%BD%A0%E7%9B%B8%E9%81%87_(%E9%9B%BB%E5%BD%B1
+[  ] 2. 狗狗的旅程(電影) - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/wiki/%E7%8B%97%E7%8B%97%E7%9A%84%E6%97%85%E7%A8%8B_(%E9%9B%BB%E5%BD%B1
+[  ] 3. 一条狗的使命 - 电影 - 豆瓣
+     https://m.douban.com/movie/subject/6873143/
+[  ] 4. 為了與你相遇--A Dog's Purpose @movies【開眼電影網】
+     https://app2.atmovies.com.tw/film/fden61753383/
+[  ] 5. 狗狗的旅程--A Dog's Journey @movies【開眼電影網】
+     https://app2.atmovies.com.tw/film/faen58385474/
+
+--- Gemini：時間旅行 ---
+[  ] 1. Category:時間旅行電影 - 维基百科，自由的百科全书
+     https://zh.wikipedia.org/wiki/Category:%E6%99%82%E9%96%93%E6%97%85%E8%A1%8C%E9%9B%BB%E5%BD%B1
+[  ] 2. 有关时间旅行的热门问题 - 电影 - 豆瓣
+     https://m.douban.com/movie/subject/2046839/
+[  ] 3. 时间旅行题材的电影 - 豆瓣
+     https://m.douban.com/doulist/44511920/
+[  ] 4. 時空特警 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/%E6%99%82%E7%A9%BA%E7%89%B9%E8%AD%A6
+[  ] 5. 時環效應Time Loop：陷入時間循環的他們 - 開眼電影網
+     https://app2.atmovies.com.tw/film/flen48458534/
+
+--- ChatGPT：吸管 ---
+[  ] 1. Straws (2017) - IMDb
+     https://www.imdb.com/title/tt6445462/
+[  ] 2. STRAWS - Official Film Website
+     https://www.strawsfilm.com/
+[  ] 3. Straws - Rotten Tomatoes
+     https://www.rottentomatoes.com/m/straws
+[  ] 4. Straws - Apple TV
+     https://tv.apple.com/us/movie/straws/umc.cmc.7isy8v997i40hcmxjb5hpv2nl
+[  ] 5. STRAWS - Wild & Scenic Film Festival
+     https://wildandscenicfilmfestival.org/film/straws/
+
+============================================================
+【第 3 份】共 30 筆
+============================================================
+
+--- ChatGPT：動畫電影 ---
+[  ] 1. 動畫電影
+     https://moviedb.nanitalk.com/zh-tw/genres/movie/animation
+[  ] 2. 臺灣動畫精選 Taiwan Animation－國家電影及視聽文化中心
+     https://www.tfai.org.tw/zh/cinema/list?cId=3&childId=6
+[  ] 3. 開眼電影網
+     https://search.atmovies.com.tw/search/
+[  ] 4. 電影與影集資料庫：評分、評論與觀看管道
+     https://moviedb.nanitalk.com/zh-tw
+[  ] 5. IMDb－Internet Movie Database 電影資料庫
+     https://www.imdb.com/
+
+--- Gemini：鋼鐵人 ---
+[  ] 1. 鋼鐵人(電影) - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/wiki/%E9%90%B5%E7%94%B2%E5%A5%87%E4%BF%A0_(%E9%9B%BB%E5%BD%B1
+[  ] 2. 鋼鐵人--Iron Man @movies【開眼電影網】
+     https://app2.atmovies.com.tw/film/fien00371746/
+[  ] 3. 钢铁侠 - 电影 - 豆瓣
+     https://m.douban.com/movie/subject/1432146/
+[  ] 4. 鋼鐵人2 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/wiki/%E9%8B%BC%E9%90%B5%E4%BA%BA2
+[  ] 5. 钢铁侠3 - 电影 - 豆瓣
+     https://m.douban.com/movie/subject/3231742/
+
+--- Gemini：周星馳 ---
+[  ] 1. 周星馳 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/%E5%91%A8%E6%98%9F%E9%A6%B3
+[  ] 2. 周星馳影視作品列表 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/%E5%91%A8%E6%98%9F%E9%A6%B3%E5%BD%B1%E8%A6%96%E4%BD%9C%E5%93%81%E5%88%97%E8%A1%A8
+[  ] 3. 【開眼電影網】周星馳 Stephen Chow
+     https://app2.atmovies.com.tw/star/ssc3002364/
+[  ] 4. 周星驰 Stephen Chow 获奖情况 - 豆瓣电影
+     https://movie.douban.com/celebrity/1048026/awards/
+[  ] 5. 功夫女足的讨论 - 周星驰电影的内核是什么？ - 豆瓣
+     https://movie.douban.com/subject/36452545/discussion/638024359/
+
+--- Gemini：狗 ---
+[  ] 1. Category:狗題材電影 - 維基百科，自由的百科全书
+     https://zh.wikipedia.org/wiki/Category:%E7%8B%97%E9%A1%8C%E6%9D%90%E9%9B%BB%E5%BD%B1
+[  ] 2. 狗狗的旅程--A Dog's Journey @movies【開眼電影網】
+     https://app2.atmovies.com.tw/film/faen58385474/
+[  ] 3. 乖狗狗--Good Boy(2025) @movies【開眼電影網】
+     https://app2.atmovies.com.tw/film/fgen35521922/
+[  ] 4. 狗臉的歲月--My Life as a Dog @movies【開眼電影網】
+     https://app2.atmovies.com.tw/film/fmen50089606/
+[  ] 5. 所有關於狗狗的電影~ - 豆瓣
+     https://m.douban.com/doulist/43125375/
+
+--- ChatGPT：華納兄弟 ---
+[  ] 1. 華納兄弟電影列表－維基百科
+     https://zh.wikipedia.org/wiki/華納兄弟電影列表
+[  ] 2. 華納兄弟－維基百科
+     https://zh.wikipedia.org/wiki/华纳兄弟
+[  ] 3. 華納兄弟－電影資料與作品列表
+     https://movie.gamme.com.tw/publisher/華納兄弟
+[  ] 4. Warner Bros. Pictures－Cinephilist
+     https://cinephilist.com/en/studios/warner-bros-pictures
+[  ] 5. Filmography－Warner Bros. Studios Leavesd
+     https://www.wbsl.com/studios/about/filmography/
+
+--- ChatGPT：便當 ---
+[  ] 1. 用便當出擊！細數人生與美味都濃縮在一盒便當裡的電影－開眼電影網
+     https://app2.atmovies.com.tw/eweekly/XY1909108456/
+[  ] 2. 今天也要用便當出擊 Bento Harassment－開眼電影網
+     https://app2.atmovies.com.tw/film/fbjp99810090/
+[  ] 3. 461個便當 461 Days of Bento－開眼電影網
+     https://app2.atmovies.com.tw/film/fdjp12490488/
+[  ] 4. 爸爸的便當是世界第一 Dad’s Lunch Box－開眼電影網
+     https://mobileweb.atmovies.com.tw/app/film.cfm?action=filmdata&filmid=fdjp96572190
+[  ] 5. 炎夏的便當－Giloo紀實影音
+     https://giloo.ist/zh-TW/episodes/2896/
+
+============================================================
+【第 4 份】共 30 筆
+============================================================
+
+--- ChatGPT：恐怖片 ---
+[  ] 1. 恐怖電影
+     https://moviedb.nanitalk.com/zh-tw/genres/movie/horror
+[  ] 2. 恐怖電影與影集推薦 台灣正版串流片單
+     https://tvv.tw/genre/horror
+[  ] 3. 恐怖驚悚－電影線上看－LiTV 立視線上影視
+     https://www.litv.tv/movie/search-program/category-id/391
+[  ] 4. 膽大者必看清單：想知道鬼片有哪些？精選各國驚悚恐怖電影推薦
+     https://uptogo.com.tw/%E5%A8%9B%E6%A8%82/%E9%9B%BB%E5%BD%B1/%E9%AC%BC%E7%89%87%E6%9C%89%E5%93%AA%E4%BA%9B%EF%BC%9F/
+[  ] 5. 眾鬼喧譁：台灣恐怖片中的歷史傷痕與國族想像（2019-2024）
+     https://www.csat.org.tw/userfiles/Cultural%20Studies%20Quarterly%20no.189.pdf
+
+--- Gemini：神隱少女 ---
+[  ] 1. 神隱少女 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/wiki/%E5%8D%83%E4%B8%8E%E5%8D%83%E5%AF%BB
+[  ] 2. 神隱少女 Spirited Away @movies【開眼電影網】
+     https://www.atmovies.com.tw/movie/fsen40245429/
+[  ] 3. 千与千寻 千と千尋の神隠し 获奖情况 - 豆瓣电影
+     https://movie.douban.com/subject/1291561/awards/
+[  ] 4. 現正熱映 - 神隱少女 - 電影 - 國賓影城
+     https://www.ambassador.com.tw/home/MovieContent?MID=39a3110e-8dc5-400f-ab2d-88b70d440384&DT=2026/12/03
+[  ] 5. 高雄大立_in89豪華影城-神隱少女(2026重映)-2D數位-日語
+     https://www.in89cinemax.com/film_detail.aspx?TheaterId=16&TheaterName=%E9%AB%98%E9%9B%84%E5%A4%A7%E7%AB%8B_in89%E8%B1%AA%E8%8F%AF%E5%BD%B1%E5%9F%8E&select_movie=%E7%A5%9E%E9%9A%B1%E5%B0%91%E5%A5%B3(2026%E9%87%8D%E6%98%A0)-2D%E6%95%B8%E4%BD%8D-%E6%97%A5%E8%AA%9E&movie_id=2247
+
+--- Gemini：迪士尼 ---
+[  ] 1. 華特迪士尼動畫工作室電影列表 - 維基百科
+     https://zh.wikipedia.org/wiki/%E5%8D%8E%E7%89%B9%E8%BF%AA%E5%A3%AB%E5%B0%BC%E5%8A%A8%E7%94%BB%E5%B7%A5%E4%BD%9C%E5%AE%A4%E7%94%B5%E5%BD%B1%E5%88%97%E8%A1%A8
+[  ] 2. 華特迪士尼影業 - 維基百科
+     https://zh.wikipedia.org/wiki/%E5%8D%8E%E7%89%B9%E8%BF%AA%E5%A3%AB%E5%B0%BC%E5%BD%B1%E7%89%87
+[  ] 3. 所有迪士尼动画长篇电影（1937-2024） - 豆瓣
+     https://m.douban.com/doulist/153753970/
+[  ] 4. 關於迪士尼的電影 - 豆瓣
+     https://m.douban.com/tag/%E8%BF%AA%E5%A3%AB%E5%B0%BC/movie
+[  ] 5. 【開眼電影網】華特迪士尼 Walt Disney
+     https://app2.atmovies.com.tw/star/SWD0086340/
+
+--- Gemini：吸管 ---
+[  ] 1. 乾吧！我的彩虹人生 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/%E5%B8%A6%E5%90%B8%E7%AE%A1%E7%9A%84%E7%8E%9B%E6%A0%BC%E4%B8%BD%E5%A1%94
+[  ] 2. 带吸管的玛格丽塔 - 电影 - 豆瓣
+     https://m.douban.com/movie/subject/25831674/
+[  ] 3. 活命吸管 - 电影 - 豆瓣
+     https://m.douban.com/movie/subject/27065698/
+[  ] 4. 一些吸管和羽毛 - 电影 - 豆瓣
+     https://m.douban.com/movie/subject/25805030/
+[  ] 5. 液 - 片單介紹
+     https://www.wmw.org.tw/tw/film/362/2518
+
+--- ChatGPT：有狗的動畫電影 ---
+[  ] 1. 101忠狗 101 Dalmatians（1961）－開眼電影網
+     https://pda.atmovies.com.tw/app2/film.cfm?action=filmdata&filmid=f1en00055254
+[  ] 2. 犬之島 Isle of Dogs（2018）－開眼電影網
+     https://m.atmovies.com.tw/app2/film.cfm?action=filmdata&filmid=fien35104604
+[  ] 3. List of fictional dogs in animated film－
+     https://en.wikipedia.org/wiki/List_of_fictional_dogs_in_animated_film
+[  ] 4. Animated Movies Animals－IMDb
+     https://www.imdb.com/list/ls070499488/
+[  ] 5. 狗狗傷心誌 A Dog’s Life－國家電影及視聽文化中心
+     https://www.tfai.org.tw/zh/cinema/detail/2c96808298bc914f0198ef8e6ae50050?cId=6
+
+--- ChatGPT：量子力學 ---
+[  ] 1. 量子糾纏？量子穿隧？盤點那些在電影裡的量子概念——《我們的生活比你想的還物理》
+     https://pansci.asia/archives/359288
+[  ] 2. 量子時代電子報：不負責任推薦－量子電影
+     https://epaper.ntu.edu.tw/view.php?id=31414
+[  ] 3. Advanced Search: Quantum Physics（IMDb 量子
+     https://www.imdb.com/search/title/?explore=keywords&keywords=quantum-physics
+[  ] 4. Project Q: War, Peace, and Quantum Mecha
+     https://www.ovid.tv/bullfrog-films/videos/project-q-war-peace-and-quantum-mechanics
+[  ] 5. 幽靈空間（Spectral）－維基百科
+     https://zh.wikipedia.org/wiki/幽靈空間
+
+============================================================
+【第 5 份】共 30 筆
+============================================================
+
+--- ChatGPT：郁方 ---
+[  ] 1. 郁方 維基百科
+     https://zh.wikipedia.org/wiki/郁芳
+[  ] 2. 郁方 演員作品、電影與連續劇 - MovieCool
+     https://moviecool.asia/person/mwZAiW6w9Sj
+[  ] 3. Yu Fang - KinoShelf
+     https://www.kinoshelf.com/person/yu-fang
+[  ] 4. 郁方 郁方 人物介紹 - 電影神搜
+     https://image.agentm.tw/artist_page?a_id=39aa4e4249b9d0d5c428843fbc79391af93bb46b1166a68c727a9d4ad46cc914
+[  ] 5. 郁方 - 求真百科
+     https://factpedia.org/wiki/郁方
+
+--- Gemini：動畫電影 ---
+[  ] 1. 動畫電影 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/wiki/%E5%8B%95%E7%95%AB%E9%9B%BB%E5%BD%B1
+[  ] 2. 動畫長片列表 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/wiki/%E5%8B%95%E7%95%AB%E9%95%B7%E7%89%87%E5%88%97%E8%A1%A8
+[  ] 3. 豆瓣动画电影TOP100
+     https://m.douban.com/doulist/116624805/
+[  ] 4. 豆瓣高分动画电影
+     https://m.douban.com/doulist/156412665/
+[  ] 5. IMDB--动画电影top100 - 豆瓣
+     https://m.douban.com/doulist/156625217/
+
+--- Gemini：華納兄弟 ---
+[  ] 1. 華納兄弟影片 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/%E5%8D%8E%E7%BA%B3%E5%85%84%E5%BC%9F%E7%94%B5%E5%BD%B1
+[  ] 2. 華納兄弟電影列表 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/wiki/%E8%8F%AF%E7%B4%8D%E5%85%84%E5%BC%9F%E9%9B%BB%E5%BD%B1%E5%88%97%E8%A1%A8
+[  ] 3. 華納兄弟 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/%E5%8D%8E%E7%BA%B3%E5%85%84%E5%BC%9F
+[  ] 4. 华纳兄弟影业影视作品目录 - 豆瓣
+     https://m.douban.com/doulist/150802786/
+[  ] 5. 【WB】华纳兄弟经典电影推荐 - 豆瓣
+     https://m.douban.com/doulist/45916638/
+
+--- Gemini：便當 ---
+[  ] 1. 461個便當 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/461%E5%80%8B%E4%BE%BF%E7%95%B6
+[  ] 2. 461個便當 461 Days of Bento: Promise Betwee
+     https://app2.atmovies.com.tw/film/fdjp12490488/
+[  ] 3. 今天也要用便當出擊 -- Bento Harassment @movies【開眼
+     https://app2.atmovies.com.tw/film/fbjp99810090/
+[  ] 4. 爸爸的便當是世界第一 Dad's Lunch Box - 開眼電影網
+     https://app2.atmovies.com.tw/film/fdjp96572190/
+[  ] 5. 美味情書 - 維基百科，自由的百科全書
+     https://zh.wikipedia.org/zh-tw/%E7%BE%8E%E5%91%B3%E6%83%85%E6%9B%B8
+
+--- ChatGPT：會轉世的狗 ---
+[  ] 1. 為了與你相遇 A Dog’s Purpose－開眼電影網
+     https://app2.atmovies.com.tw/film/fden61753383/
+[  ] 2. 狗狗的旅程 A Dog’s Journey－開眼電影網
+     https://app2.atmovies.com.tw/film/faen58385474/
+[  ] 3. 狗狗的旅程（電影）－維基百科
+     https://zh.wikipedia.org/wiki/狗狗的旅程_(電影)
+[  ] 4. 淚腺失守！暢銷小說改編電影《為了與你相遇 A Dog’s Purpose》，告訴
+     https://www.vogue.com.tw/movie/content-32076
+[  ] 5. 《狗狗的旅程》狗狗眼中的單純－開眼電影網
+     https://app2.atmovies.com.tw/eweekly/XE1905165993/
+
+--- ChatGPT：時間旅行 ---
+[  ] 1. 時間旅行電影清單（Time Travel Movies）
+     https://www.imdb.com/list/ls074207398/
+[  ] 2. 時光旅行問答集 FAQ About Time Travel
+     https://m.atmovies.com.tw/app2/film.cfm?action=filmdata&filmid=ffen70910554
+[  ] 3. 迴轉時光機 Primer
+     https://pda.atmovies.com.tw/app2/film.cfm?action=filmdata&filmid=fpen00390384
+[  ] 4. 回到未來 Back to the Future
+     https://mobileweb.atmovies.com.tw/app/film.cfm?action=filmdata&filmid=fbone0411281
+[  ] 5. 時空旅人之妻 The Time Traveler’s Wife
+     https://mobileweb.atmovies.com.tw/app/film.cfm?action=filmdata&filmid=ften60452694

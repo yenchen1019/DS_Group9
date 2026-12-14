@@ -318,6 +318,9 @@ public class SearchKeywordCommand extends AbstractCommand {
             } else if (noMovieAtAll) {
                 // 沒有對照結果可用時，老實說：下面列的只是跟這個詞最相關的網頁
                 addNotice("找不到跟「" + base + "」有關的電影、紀錄片或電影周邊，以下是跟「" + base + "」最相關的網頁");
+            } else if (finalRanked.isEmpty()) {
+                // 連可以拿來墊檔的 Google 結果都沒有：畫面會是空的，要說清楚不是當掉
+                addNotice("找不到跟「" + base + "」有關的網頁，也取不到 Google 的搜尋結果，請換個說法再試一次");
             }
 
             result = new SearchResult(rawQuery, language, searchQuery, secondQuery, notice, keywords, api.describe(),

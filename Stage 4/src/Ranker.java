@@ -28,7 +28,8 @@ public class Ranker {
     private static final String[] NEWS_SITES = {
             "ettoday.net", "ebc.net.tw", "sohu.com", "udn.com", "chinatimes.com",
             "ltn.com.tw", "setn.com", "tvbs.com.tw", "nownews.com", "mirrormedia.mg",
-            "news.yahoo.com", "sina.com", "sina.com.cn", "storm.mg"
+            "news.yahoo.com", "sina.com", "sina.com.cn", "storm.mg",
+            "people.com.cn", "xinhuanet.com", "chinanews.com", "cna.com.tw"
     };
     private static final double NEWS_FACTOR = 0.5;
 
