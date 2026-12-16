@@ -20,7 +20,6 @@ public class Main {
 
         SearchOptions options = new SearchOptions();
         String configPath = "config.properties";
-        String filePath = null, imageUrl = null;
         StringBuilder query = new StringBuilder();
         try {
             for (int i = 0; i < args.length; i++) {
@@ -35,8 +34,8 @@ public class Main {
                     case "--tree": showTree = true; break;
                     case "--quiet": verbose = false; break;
                     case "--no-expand": options.expand = false; break;
-                    case "--file": filePath = textArg(args, ++i, "--file"); break;
-                    case "--image": imageUrl = textArg(args, ++i, "--image"); break;
+                    case "--no-baseline": options.baseline = false; break;
+                    case "--no-cache": options.cache = false; break;
                     case "-h": case "--help": printHelp(); return;
                     default:
                         if (args[i].startsWith("--")) throw new IllegalArgumentException("沒有這個選項：" + args[i]);
@@ -52,17 +51,6 @@ public class Main {
         AppConfig cfg = new AppConfig(Paths.get(configPath));
         Facade.getInstance().setSearchApiClient(SearchApiClient.fromConfig(cfg));
 
-        if (filePath != null) {
-            java.nio.file.Path p = Paths.get(filePath);
-            byte[] data = java.nio.file.Files.readAllBytes(p);
-            run(log -> ViewControl.getInstance().onSearchFile(p.getFileName().toString(), data, options, log));
-            System.exit(0);
-        }
-        if (imageUrl != null) {
-            String url = imageUrl;
-            run(log -> ViewControl.getInstance().onSearchImage(url, options, log));
-            System.exit(0);
-        }
         if (query.length() > 0) {
             runOnce(query.toString(), options);
             System.exit(0);
@@ -126,14 +114,18 @@ public class Main {
             }
             int orig = root.getOriginalRank();
             String move = orig == 0 ? "" : (orig > rank ? "↑" + (orig - rank) : orig < rank ? "↓" + (rank - orig) : "—");
-            System.out.printf("#%-2d 總分 %7.1f   原排名 #%-2d %s   %d 個網頁%n",
-                                       rank, Ranker.adjustedScore(t), orig, move, t.size());
+            String direct = r.baselineQuery() == null ? ""
+                    : r.baselineRank(t) > 0 ? "   直接搜尋 #" + r.baselineRank(t)
+                    : "   直接搜尋前 " + r.baseline().size() + " 名沒有";
+            System.out.printf("#%-2d 總分 %7.1f   原排名 #%-2d %s   %d 個網頁%s%n",
+                                       rank, Ranker.adjustedScore(t), orig, move, t.size(), direct);
             System.out.println("    [" + t.getType().getLabel() + "] "
                     + Tree.shorten(root.getTitle().isEmpty() ? "(無標題)" : root.getTitle(), 70));
             System.out.println("    " + root.getUrl());
             if (!root.getSnippet().isEmpty()) System.out.println("    摘要：" + Tree.shorten(root.getSnippet(), 90));
             System.out.println("    命中：" + Tree.keywordSummary(root, 8)
                     + (root.isAccessible() ? "" : "  (僅以標題與摘要計分：" + root.getFetchError() + ")"));
+            System.out.println("    分數：" + ScoreExplanation.of(t).summary());
             if (showTree) {
                 System.out.println("    網站樹（[單頁分數 × 衰減係數]）：");
                 for (String l : t.toTreeString(6).split("\n")) System.out.println("      " + l);
@@ -142,6 +134,24 @@ public class Main {
             rank++;
         }
         if (r.ranked().isEmpty()) System.out.println("沒有符合的結果。");
+        printBaseline(r);
+    }
+
+    /** 比較：直接搜尋原始查詢（不用我們的系統）時的前幾名，標出哪些也在我們的結果裡 */
+    private static void printBaseline(SearchResult r) {
+        if (r.baselineQuery() == null || r.baseline().isEmpty()) return;
+        System.out.println("── 比較：直接搜尋「" + r.baselineQuery() + "」的前 " + r.baseline().size() + " 名 " + "─".repeat(40));
+        for (Node n : r.baseline()) {
+            int ours = 0;
+            for (int i = 0; i < r.ranked().size(); i++) {
+                if (r.baselineRank(r.ranked().get(i)) == n.getOriginalRank()) { ours = i + 1; break; }
+            }
+            System.out.printf("#%-2d %s%s%n", n.getOriginalRank(),
+                    Tree.shorten(n.getTitle().isEmpty() ? "(無標題)" : n.getTitle(), 60),
+                    ours > 0 ? "   → 我們的第 " + ours + " 名" : "");
+            System.out.println("    " + n.getUrl());
+        }
+        System.out.println();
     }
 
     /** 讀取選項後面的正整數，例如 --limit 20 */
@@ -171,14 +181,14 @@ public class Main {
                 + "  --limit N      從搜尋 API 取 N 個候選網站（預設 10）\n"
                 + "  --children N   每頁最多展開 N 個子連結（預設 4）\n"
                 + "  --depth N      子頁展開層數（預設 1）\n"
-                + "  --top N        顯示前 N 名（預設 10）\n"
+                + "  --top N        顯示前 N 名（預設 5）\n"
                 + "  --filter 字詞  只保留包含該字詞的網站（例如 動畫、2024）\n"
                 + "  --tree         顯示每個網站的子網頁樹與各節點關鍵字次數\n"
                 + "  --timeout N    單一網頁下載逾時秒數（預設 8）\n"
                 + "  --config 路徑  設定檔（預設 config.properties）\n"
                 + "  --quiet        不顯示處理過程\n"
                 + "  --no-expand    不做語意分析與第二次搜尋（每次查詢只用 1 次搜尋 API 額度）\n"
-                + "  --file 路徑    丟檔案搜尋：用檔案內容的重點詞搜尋（txt、md、csv、html、docx）\n"
-                + "  --image 網址   以圖搜圖：用 Google Lens 辨識圖片網址，再搜尋（需要 SerpAPI 金鑰）");
+                + "  --no-baseline  不取得「直接搜尋原始查詢」的排名做比較（省 1 次搜尋 API 額度）\n"
+                + "  --no-cache     不用快取，一定重新呼叫搜尋 API（快取：API 結果 24 小時、整個結果 30 分鐘）");
     }
 }

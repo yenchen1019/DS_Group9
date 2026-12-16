@@ -17,8 +17,10 @@ public class Stage4Test {
         testTermMatcher();
         testStage4();
         testLanguages();
-        testTextFileImage();
+        testLongText();
         testPipeline();
+        testCache();
+        testEvaluate();
         System.out.println(failures == 0 ? "\n全部測試通過" : "\n失敗 " + failures + " 項");
         System.exit(failures == 0 ? 0 : 1);
     }
@@ -84,6 +86,18 @@ public class Stage4Test {
             Tree first = r.ranked().get(0);
             check("電影網頁排第一", first.getRoot().getUrl(), base + "/movie");
             check("原排名是第 2", first.getRoot().getOriginalRank(), 2);
+
+            // 比較：直接搜尋原始查詢（不補「電影」）的前幾名，保留搜尋引擎原本的順序
+            check("比較：直接搜尋的查詢是使用者輸入的「狗」", r.baselineQuery(), "狗");
+            check("比較：直接搜尋第 1 名是寵物網頁", r.baseline().get(0).getUrl(), base + "/pet");
+            check("比較：電影網頁在直接搜尋是第 2 名", r.baselineRank(first), 2);
+            check("比較：直接搜尋最多取 top 筆", r.baseline().size() <= opt.top, true);
+            SearchOptions noBaseline = new SearchOptions();
+            noBaseline.baseline = false;
+            SearchResult rNo = ViewControl.getInstance().onSearch("狗", noBaseline, null);
+            check("--no-baseline：沒有比較資料", rNo.baseline().isEmpty() && rNo.baselineQuery() == null, true);
+            check("比較網址時忽略 https、www、結尾斜線",
+                    SearchResult.compareKey("https://www.Example.com/a/"), SearchResult.compareKey("http://example.com/a#top"));
             check("只展開同網站、不重複的子頁", first.getRoot().getChildren().size(), 2);
 
             double expected = first.getRoot().getSum();
@@ -121,6 +135,8 @@ public class Stage4Test {
             SearchResult enough = ViewControl.getInstance().onSearch("狗", top5, logs::add);
             check("有電影且滿 top 個：不再往下找", logs.stream().anyMatch(m -> m.contains("【紀錄片搜尋】")), false);
             check("有電影且滿 top 個：結果都是電影", enough.ranked().stream().allMatch(t -> t.getType() == ResultType.MOVIE), true);
+            check("第一次搜尋已有 top 筆電影：不做延伸搜尋", logs.stream().anyMatch(m -> m.contains("【擴展搜尋】")), false);
+            check("第一次搜尋已有 top 筆電影：記錄原因", logs.stream().anyMatch(m -> m.contains("不需要延伸搜尋")), true);
 
             Files.writeString(seeds, base + "/shop1 | 加大桌墊 | 桌墊\n" + base + "/shop2 | 滑鼠桌墊 | 桌墊\n");
             SearchOptions top2 = new SearchOptions();
@@ -138,13 +154,25 @@ public class Stage4Test {
             check("人名：沒有電影時找紀錄片", logs.stream().anyMatch(m -> m.contains("【紀錄片搜尋】")), true);
             check("人名：不找電影周邊", logs.stream().anyMatch(m -> m.contains("【周邊搜尋】")), false);
 
-            // 長文字、檔案：改用重點詞搜尋，並在結果提醒
+            // 結果滿 top 個、也有電影，但全都只沾到拆字（申），沒有網頁提到完整的「申惟旻」：仍要往下找
+            StringBuilder borderline = new StringBuilder();
+            for (int i = 1; i <= 5; i++) borderline.append(base).append("/shen").append(i).append(" | 申電影").append(i).append(" | 申 電影 導演\n");
+            Files.writeString(seeds, borderline.toString());
+            logs.clear();
+            ViewControl.getInstance().onSearch("申惟旻", new SearchOptions(), logs::add);
+            check("只有擦邊電影：不算找到電影，改找紀錄片", logs.stream().anyMatch(m -> m.contains("沒有網頁提到完整的「申惟旻」")), true);
+            check("只有擦邊電影：用原始查詢擴大搜尋", logs.stream().anyMatch(m -> m.contains("【擴大搜尋】還沒有網頁提到完整的「申惟旻」")), true);
+            UrlFilter ufShen = new UrlFilter(new HtmlHandler(5));
+            Tree shenVideo = new Tree(new Node("中阮/申惟旻", "https://www.youtube.com/c", "高手觀摩"), ufShen);
+            Tree shenMovie = new Tree(new Node("我們的電影", "https://zh.wikipedia.org/a", "申 電影"), ufShen);
+            check("有網站含完整查詢詞", SearchKeywordCommand.hasExactMatch(List.of(shenMovie, shenVideo), List.of("申惟旻")), true);
+            check("只有擦邊網站", SearchKeywordCommand.hasExactMatch(List.of(shenMovie), List.of("申惟旻")), false);
+
+            // 長文字：改用重點詞搜尋，並在結果提醒
             Files.writeString(seeds, base + "/movie | 忠犬小八 | 狗 電影\n");
             String longText = "我昨天看了忠犬小八這部電影，忠犬小八真的很感人。忠犬小八每天都在車站等主人，大家一定要看忠犬小八。";
             SearchResult longR = ViewControl.getInstance().onSearch(longText, new SearchOptions(), null);
             check("長文字：改用重點詞搜尋", longR.notice() != null && longR.notice().contains("改用文中的重點詞搜尋：「忠犬小八」"), true);
-            SearchResult fileR = ViewControl.getInstance().onSearchFile("review.txt", longText.getBytes(StandardCharsets.UTF_8), new SearchOptions(), null);
-            check("檔案：用檔案內容的重點詞搜尋", fileR.notice() != null && fileR.notice().startsWith("檔案「review.txt」"), true);
 
             // 往下找的搜尋失敗：在送出紀錄片搜尋前刪掉 seeds 檔，之後的搜尋都會失敗，應保留第一次的結果
             Files.writeString(seeds, base + "/shop1 | 加大桌墊 | 桌墊\n" + base + "/shop2 | 滑鼠桌墊 | 桌墊\n");
@@ -167,7 +195,12 @@ public class Stage4Test {
         // 拆字擦邊：只拆不在字典裡、2 字以上的查詢詞，虛字不拆
         check("拆字：有狗的動畫電影 不拆", SearchKeywordCommand.charsToSplit(qp.parse("有狗的動畫電影")), List.of());
         check("拆字：桌墊 → 桌、墊", SearchKeywordCommand.charsToSplit(qp.parse("桌墊")), List.of("桌", "墊"));
-        check("拆字：引號內的虛字不拆", SearchKeywordCommand.charsToSplit(qp.parse("\"狗的一生\"")), List.of("狗", "生"));
+        check("拆字：引號內的虛字、常見字不拆", SearchKeywordCommand.charsToSplit(qp.parse("\"狗的一生\"")), List.of("狗"));
+        check("拆字：量子力學 只拆 量、力（子、學太常見）", SearchKeywordCommand.charsToSplit(qp.parse("量子力學")), List.of("量", "力"));
+        check("拆字：學生 全是常見字，不拆", SearchKeywordCommand.charsToSplit(qp.parse("學生")), List.of());
+        check("拆字：吸管 → 吸、管（具體的字照拆）", SearchKeywordCommand.charsToSplit(qp.parse("吸管")), List.of("吸", "管"));
+        check("拆字：申惟旻 → 申、惟、旻", SearchKeywordCommand.charsToSplit(qp.parse("申惟旻")), List.of("申", "惟", "旻"));
+        check("擦邊詞：量子力學 不含常見字", SearchKeywordCommand.borderlineTerms(qp.parse("量子力學")), List.of("量子力學", "量", "力"));
 
         // 擦邊過濾用的詞
         check("擦邊詞：有狗的動畫電影", SearchKeywordCommand.borderlineTerms(qp.parse("有狗的動畫電影")), List.of("狗"));
@@ -194,6 +227,44 @@ public class Stage4Test {
         check("評分：都沒命中，電影分 ×0.3", pageScore(tm, cats, movies), 10 * 10 * 0.3);
         check("評分：只命中拆字，電影分 ×0.3", pageScore(tm, cats, "吸" + movies), 2 + 10 * 10 * 0.3);
         check("評分：查詢詞不設上限", pageScore(tm, cats, "狗".repeat(20)), 20 * 5.0);
+        // 標題加權：出現在標題的關鍵字一次算 3 次（多算 TITLE_BONUS = 2 次）
+        check("標題加權：關鍵字在摘要", pageScore(tm, cats, "", "狗 電影"), 5 + 10.0);
+        check("標題加權：同樣的關鍵字在標題，分數 ×3", pageScore(tm, cats, "狗 電影", ""), (5 + 10) * 3.0);
+        check("標題加權：標題和摘要都有，各自計算", pageScore(tm, cats, "電影", "狗 電影"), 5 + 10 * 2 + 10 * 2.0);
+        // 負面詞：盜版、博弈網站扣分，不受相關係數打折，最低 0 分
+        KeywordDictionary zhDict = new KeywordDictionary();
+        check("負面詞：免費線上看是負面詞", zhDict.lookup("免費線上看"), KeywordCategory.NEGATIVE);
+        check("負面詞：單獨的「線上看」不是負面詞", zhDict.contains("線上看"), false);
+        Map<String, KeywordCategory> negCats = new LinkedHashMap<>(cats);
+        negCats.put("導演", KeywordCategory.CORE);
+        negCats.put("主演", KeywordCategory.CORE);
+        negCats.put("免費線上看", KeywordCategory.NEGATIVE);
+        TermMatcher negTm = new TermMatcher(negCats.keySet());
+        check("負面詞：每次扣 15 分", pageScore(negTm, negCats, "狗 電影 導演 主演 免費線上看"), 5 + 30 - 15.0);
+        check("負面詞：扣到最低 0 分", pageScore(negTm, negCats, "電影 免費線上看 免費線上看 免費線上看"), 0.0);
+        check("負面詞：使用者自己搜的負面詞當查詢詞", qp.parse("博弈").get(0).getCategory(), KeywordCategory.QUERY);
+
+        // 分數說明：各部分加起來等於總分
+        Node expl = new Node("狗 電影", "https://www.imdb.com/title/x", "電影 導演 免費線上看");
+        expl.buildKeywords(negTm, negCats);
+        expl.calculateSum();
+        check("分數說明：查詢相關（狗 ×1）", expl.getTopicPart(), 5.0);
+        check("分數說明：電影詞（電影 ×2、導演 ×1）", expl.getMoviePart(), 30.0);
+        check("分數說明：標題加權（狗、電影在標題，各多算 2 次）", expl.getTitlePart(), (5 + 10) * 2.0);
+        check("分數說明：負面詞", expl.getNegativePart(), -15.0);
+        check("分數說明：各部分加起來 = 單頁分數", round(expl.getTopicPart() + expl.getMoviePart() + expl.getTitlePart()
+                + expl.getNegativePart()), round(expl.getSum()));
+        Tree explTree = new Tree(expl, new UrlFilter(new HtmlHandler(5)));
+        explTree.computeScore();
+        ScoreExplanation se = ScoreExplanation.of(explTree);
+        check("分數說明：電影資料網站的加權", se.siteRule(), "電影資料網站 ×2 + 30");
+        check("分數說明：總分和排名用的分數一致", round(se.total()), round(Ranker.adjustedScore(explTree)));
+        check("分數說明：一行說明", se.summary(),
+                "查詢相關 5 + 電影詞 30 + 標題加權 30 − 負面詞 15 = 首頁 50；電影資料網站 ×2 + 30 → 總分 130");
+        Node noTopic = new Node("", "https://x.example/", "電影 電影");
+        noTopic.buildKeywords(negTm, negCats);
+        noTopic.calculateSum();
+        check("分數說明：沒提到查詢詞時標出相關係數", noTopic.getRelevanceFactor(), 0.3);
 
         // 語意分析：殘字、單字關鍵字、《片名》
         UrlFilter uf = new UrlFilter(new HtmlHandler(5));
@@ -220,6 +291,30 @@ public class Stage4Test {
                 new Tree(new Node("必看狗狗電影", "https://r.example/2", "狗狗電影清單"), uf));
         check("語意分析：不出現切到「電影」一半的片段（狗狗電）",
                 SemanticAnalyzer.extractExtendedKeywords(dogTrees, qp.parse("狗"), 10).contains("狗狗電"), false);
+        // 一般詞：「原因」「人知」出現在不同網域也不當延伸詞；有意義的「中阮」照常保留
+        List<Tree> shenTrees = List.of(
+                new Tree(new Node("申惟旻 中阮演出", "https://s1.example/1", "不為人知的原因，中阮獨奏"), uf),
+                new Tree(new Node("中阮/申惟旻 高手觀摩", "https://s2.example/2", "鮮為人知的原因"), uf),
+                new Tree(new Node("申惟旻 中阮", "https://s3.example/3", "原因揭曉"), uf));
+        List<String> shenExt = SemanticAnalyzer.extractExtendedKeywords(shenTrees, qp.parse("申惟旻"), 10);
+        check("語意分析：一般詞「原因」不當延伸詞", shenExt.contains("原因"), false);
+        // 相關主題：「烏拉呀哈」的網頁都在講烏薩奇 → 找得到「烏薩奇」當相關主題
+        List<Tree> usagiTrees = List.of(
+                new Tree(new Node("我也有會講話的烏薩奇了！烏拉呀哈", "https://www.facebook.com/v/1", "烏拉呀哈呀哈烏拉 #吉伊卡哇 #烏薩奇"), uf),
+                new Tree(new Node("好喜歡烏薩奇這幾段語音包 烏拉呀哈", "https://www.threads.com/p/2", "吉伊卡哇 烏薩奇每天這樣烏拉呀哈"), uf));
+        List<String> usagiTopics = SemanticAnalyzer.extractExtendedKeywords(usagiTrees, qp.parse("烏拉呀哈"), 3);
+        check("相關主題：烏拉呀哈 → 烏薩奇或吉伊卡哇", usagiTopics.contains("烏薩奇") || usagiTopics.contains("吉伊卡哇"), true);
+        check("相關主題：標題裡出現在 2 個網站的詞才選（烏薩奇）",
+                SearchKeywordCommand.chooseTopic(usagiTrees, List.of("烏薩奇")), "烏薩奇");
+        List<Tree> schoolTrees = List.of(
+                new Tree(new Node("申某某 熱門同學會", "https://a.example/1", "大學同學"), uf),
+                new Tree(new Node("某大學 碩專班名單", "https://b.example/2", "大學入學"), uf),
+                new Tree(new Node("某某大學 指導教授", "https://c.example/3", "大學"), uf));
+        check("相關主題：籠統的「大學」不選", SearchKeywordCommand.chooseTopic(schoolTrees, List.of("大學")), null);
+        check("相關主題：只在摘要出現的詞不選", SearchKeywordCommand.chooseTopic(usagiTrees, List.of("呀哈烏拉")), null);
+        check("語意分析：成語片段「人知」不當延伸詞", shenExt.contains("人知"), false);
+        check("語意分析：有意義的「中阮」照常保留", shenExt.contains("中阮"), true);
+        check("一般詞只擋完全相同的詞：「時間旅行」不算一般詞", SemanticAnalyzer.GENERIC_TERMS.contains("時間旅行"), false);
 
         // 電影周邊：作品/角色與周邊詞會加分；購物頁面判斷
         KeywordDictionary dict = new KeywordDictionary();
@@ -264,6 +359,25 @@ public class Stage4Test {
         check("分類：電影周邊", SearchKeywordCommand.classify(merch, cup), ResultType.MERCH);
         check("分類：YouTube 影片", SearchKeywordCommand.classify(video, cup), ResultType.VIDEO);
         check("分類：Reels", SearchKeywordCommand.classify(reel, cup), ResultType.VIDEO);
+        Tree movieReel = scoredTree("11.13《杯子人生》影后真槍實彈上陣", "https://www.instagram.com/reel/abc/", "導演拍攝杯子的故事", tmc, tc);
+        check("分類：講某部電影的宣傳短片算電影", SearchKeywordCommand.classify(movieReel, cup), ResultType.MOVIE);
+        Tree trailer = scoredTree("《杯子人生》正式預告", "https://www.youtube.com/watch?v=t1", "杯子", tmc, tc);
+        check("分類：YouTube 電影預告片算電影", SearchKeywordCommand.classify(trailer, cup), ResultType.MOVIE);
+        Tree bookVideo = scoredTree("《杯子大全》開箱", "https://www.youtube.com/watch?v=b1", "杯子開箱影片", tmc, tc);
+        check("分類：有書名號但沒提到電影的影片仍是影片", SearchKeywordCommand.classify(bookVideo, cup), ResultType.VIDEO);
+        Tree enVideo = scoredTree("Frozen (2013) Movie | Kristen Bell", "https://www.youtube.com/watch?v=en1", "Elsa and Anna", tmc, tc);
+        check("分類：英文標題寫著 Movie 的影片算電影", SearchKeywordCommand.classify(enVideo, cup), ResultType.MOVIE);
+        Tree biliMovie = scoredTree("威震八方_电影_bilibili", "https://www.bilibili.com/video/BV1abc", "简介：恶霸横行", tmc, tc);
+        check("分類：簡體字「电影」的影片也算電影", SearchKeywordCommand.classify(biliMovie, cup), ResultType.MOVIE);
+        Tree foodShop = scoredTree("杯子雲集安心餐點｜冷凍商品", "https://shop.example/cup", "購物車 加入購物車 冷凍水餃", tmc, tc);
+        check("分類：跟電影無關的商品頁不算周邊", SearchKeywordCommand.classify(foodShop, cup) != ResultType.MERCH, true);
+        check("直接搜尋分類：跟電影無關的商品不算周邊", WebServer.baselineTypeLabel(new Node("八方雲集安心餐點｜冷凍商品", "https://www.8way.com.tw/product", "水餃、鍋貼")), "其他");
+        check("直接搜尋分類：電影藍光是周邊", WebServer.baselineTypeLabel(new Node("威震八方 藍光BD 商品", "https://www.ruten.com.tw/item/1", "電影藍光")), "周邊");
+        check("直接搜尋分類：講電影的影片算電影", WebServer.baselineTypeLabel(new Node("威震八方_电影_bilibili", "https://www.bilibili.com/bangumi/media/md1/", "简介")), "電影");
+        Tree cinema = scoredTree("劇場版杯子(國語版)", "https://www.showtimes.com.tw/programs/12857/", "上映日期：2026-08-07", tmc, tc);
+        check("分類：影城網站的節目頁算電影", SearchKeywordCommand.classify(cinema, cup), ResultType.MOVIE);
+        Tree filmArticle = scoredTree("你看懂《杯子》了嗎？", "https://crossing.example/1", "這次推出的《劇場版杯子：人魚島的秘密》改編自原作", tmc, tc);
+        check("分類：摘要寫著劇場版的文章算電影", SearchKeywordCommand.classify(filmArticle, cup), ResultType.MOVIE);
         check("分類：其他相關", SearchKeywordCommand.classify(other, cup), ResultType.OTHER);
         check("排列：電影 > 紀錄片 > 周邊 > 影片 > 其他",
                 SearchKeywordCommand.orderByType(List.of(other, video, merch, doc, movie), cup),
@@ -274,6 +388,26 @@ public class Stage4Test {
         check("分類：YouTube 上的紀錄片仍算紀錄片", SearchKeywordCommand.classify(ytDoc, cup), ResultType.DOCUMENTARY);
         Tree setn = scoredTree("看電影杯子掉了", "https://www.setn.com/news/1", "電影 導演 上映 票房 電影 電影 杯子", tmc, tc);
         check("分類：新聞網站的生活新聞不算電影", SearchKeywordCommand.classify(setn, cup), ResultType.OTHER);
+        Tree premiere = scoredTree("杯子京都首映主角們盛裝出席", "https://news.tvbs.com.tw/life/1", "電影 首映 首映 首映 導演 電影院 取景 拍攝 杯子", tmc, tc);
+        check("分類：新聞標題寫著首映的報導算電影", SearchKeywordCommand.classify(premiere, cup), ResultType.MOVIE);
+        Tree portal = scoredTree("首張顯微照片問世啟發新思路", "https://hlj.people.com.cn/n2/2020/c1.html", "拍攝 拍攝 拍攝 拍攝 拍攝 紀錄片 推薦 杯子", tmc, tc);
+        check("分類：入口新聞網站的科學報導不算電影", SearchKeywordCommand.classify(portal, cup), ResultType.OTHER);
+        Tree docNews = scoredTree("杯子紀錄片上線", "https://hlj.people.com.cn/n2/2020/c2.html",
+                "紀錄片 電影 電影 電影 電影 電影 電影 電影 電影 電影 電影 導演 導演 導演 導演 導演 上映 上映 "
+                        + "杯子 杯子 杯子 杯子 杯子 杯子 杯子 杯子 杯子 杯子", tmc, tc);
+        check("分類：新聞網站標題寫著紀錄片仍算紀錄片", SearchKeywordCommand.classify(docNews, cup), ResultType.DOCUMENTARY);
+        check("Google 轉址：goto 網址要換掉", SearchApiClient.isGoogleRedirect("https://www.google.com/goto?url=CAESbQ"), true);
+        check("Google 轉址：一般網址不用換", SearchApiClient.isGoogleRedirect("https://www.google.com/search?q=x"), false);
+        check("Google 轉址：/url?q= 直接解出目標", SearchApiClient.unwrapPlainRedirect("https://www.google.com/url?q=https%3A%2F%2Fyololab.net%2Fa&sa=U"), "https://yololab.net/a");
+        check("Google 轉址：從 Location 標頭取得", SearchApiClient.targetFromResponse("https://th.wikipedia.org/wiki/x", ""), "https://th.wikipedia.org/wiki/x");
+        check("Google 轉址：從轉址頁面的 HTML 取得", SearchApiClient.targetFromResponse(null,
+                "<meta content=\"0;url=https://www.gstatic.com/a\"><a href=\"https://central.co.th/chiikawa?a=1&amp;b=2\">"), "https://central.co.th/chiikawa?a=1&b=2");
+        Tree listBlog = scoredTree("十部跟杯子有關的時空旅行電影", "https://vocus.example/1", "天能、你的名字", tmc, tc);
+        check("分類：標題寫著電影的文章算電影", SearchKeywordCommand.classify(listBlog, cup), ResultType.MOVIE);
+        Tree snippetFilm = scoredTree("杯子的故事", "https://blog.example/2", "這部片在蘇丹斯電影節首映，講一個杯子的旅程", tmc, tc);
+        check("分類：摘要寫著首映的網頁算電影", SearchKeywordCommand.classify(snippetFilm, cup), ResultType.MOVIE);
+        check("直接搜尋分類：標題寫著電影的文章算電影", WebServer.baselineTypeLabel(new Node("6部狗奴必催淚電影", "https://www.marieclaire.com.tw/1", "賽車狗")), "電影");
+        check("直接搜尋分類：生活新聞不算電影", WebServer.baselineTypeLabel(new Node("看電影杯子掉了", "https://www.setn.com/news/2", "電影院裡")), "其他");
         Tree wiki = scoredTree("Category:杯子電影", "https://zh.wikipedia.org/wiki/x", "杯子題材電影", tmc, tc);
         check("分類：維基百科電影分類頁算電影", SearchKeywordCommand.classify(wiki, cup), ResultType.MOVIE);
         check("分數太低的紀錄片不算紀錄片", SearchKeywordCommand.classify(docCup, cup) == ResultType.DOCUMENTARY, false);
@@ -286,6 +420,14 @@ public class Stage4Test {
         Tree vampire = new Tree(new Node("吸吸吸吸吸血鬼", "https://s.example/3", "吸血鬼電影"), uf);
         check("語意分析只看有完整查詢詞的網頁",
                 SearchKeywordCommand.treesForAnalysis(List.of(vampire, straw1, straw2), List.of("吸管")), List.of(straw1, straw2));
+        // 提到查詢詞的網頁不到 2 個時不做擴展（冷門人名：前幾名都是無關的電影網頁，會找到「人知」「原因」）
+        Tree unrelated1 = new Tree(new Node("我們的電影 - 維基百科", "https://zh.wikipedia.org/a", "不為人知的原因"), uf);
+        Tree unrelated2 = new Tree(new Node("學習的理由", "https://movies.example/b", "鮮為人知的原因"), uf);
+        Tree me = new Tree(new Node("中阮/申惟旻", "https://www.youtube.com/c", "高手觀摩"), uf);
+        check("提到查詢詞的網頁只有 1 個：不做擴展",
+                SearchKeywordCommand.treesForAnalysis(List.of(unrelated1, unrelated2, me), List.of("申惟旻")).isEmpty(), true);
+        check("提到查詢詞的網頁 0 個：不做擴展",
+                SearchKeywordCommand.treesForAnalysis(List.of(unrelated1, unrelated2), List.of("申惟旻")).isEmpty(), true);
 
         check("只留相關：拿掉沒有完整查詢詞的網站",
                 SearchKeywordCommand.keepOnlyRelated(List.of(vampire, straw1, straw2), List.of("吸管")), List.of(straw1, straw2));
@@ -300,12 +442,13 @@ public class Stage4Test {
                 SearchKeywordCommand.titleKey("【瑪思特】3D情境桌上墊(60x34cm)"));
     }
 
-    /** 長文字、檔案、圖片：找重點詞 */
-    static void testTextFileImage() throws Exception {
+    /** 長文字：找重點詞 */
+    static void testLongText() throws Exception {
         QueryProcessor qp = new QueryProcessor(new KeywordDictionary());
         check("《》當成一個完整的詞", names(qp.parse("《為了與你相遇》 狗")), List.of("為了與你相遇", "狗"));
         check("短查詢不是長文字", ViewControl.isLongInput("有狗的動畫電影"), false);
         check("有句號的一段話是長文字", ViewControl.isLongInput("最近看了一部關於狗的電影，主角是一隻會轉世的狗。"), true);
+        check("拆字：一整句話不拆", SearchKeywordCommand.charsToSplit(List.of(new Keyword("只是在測試搜尋引擎的一段文字", KeywordCategory.QUERY, 0))).isEmpty(), true);
 
         String review = "最近終於看了《為了與你相遇》，這部電影講的是一隻狗貝利的故事。貝利第一次出生時是一隻流浪狗，"
                 + "後來被小男孩伊森收養。貝利死去之後又轉世成警犬，每一次轉世都讓牠更了解人類。很多觀眾說看到貝利再次找到伊森的時候哭得很慘。"
@@ -314,25 +457,6 @@ public class Stage4Test {
         check("長文字重點詞：片名優先", terms.get(0), "為了與你相遇");
         check("長文字重點詞：主角", terms.contains("貝利"), true);
 
-        check("檔案：UTF-8 文字檔", FileText.extract("a.txt", "貝利的故事".getBytes(StandardCharsets.UTF_8)), "貝利的故事");
-        check("檔案：Big5 文字檔", FileText.extract("a.txt", "貝利的故事".getBytes("MS950")), "貝利的故事");
-        check("檔案：HTML 去掉標籤", FileText.extract("a.html", "<html><body><p>貝利</p></body></html>".getBytes(StandardCharsets.UTF_8)).trim(), "貝利");
-        java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(bos)) {
-            zip.putNextEntry(new java.util.zip.ZipEntry("word/document.xml"));
-            zip.write("<w:document><w:body><w:p><w:r><w:t>為了與你相遇</w:t></w:r></w:p><w:p><w:r><w:t>貝利 &amp; 伊森</w:t></w:r></w:p></w:body></w:document>"
-                    .getBytes(StandardCharsets.UTF_8));
-        }
-        check("檔案：Word（.docx）", FileText.extract("a.docx", bos.toByteArray()), "為了與你相遇\n貝利 & 伊森");
-        boolean pdfRejected;
-        try { FileText.extract("a.pdf", new byte[]{1}); pdfRejected = false; } catch (IllegalArgumentException e) { pdfRejected = true; }
-        check("檔案：PDF 提示不支援", pdfRejected, true);
-
-        List<Node> lens = List.of(new Node("柴犬- 維基百科，自由的百科全書", "https://zh.wikipedia.org/wiki/x", "Wikipedia"),
-                new Node("Shiba Inu: Breed Care Guide | PetWorks", "https://petworks.example/x", "PetWorks"),
-                new Node("柴犬是凜然個性的犬種！通過視頻學習", "https://cooljapan.example/x", "cool japan videos"),
-                new Node("Programa 571 Raza Shiba Inu. - YouTube", "https://www.youtube.com/x", "YouTube"));
-        check("以圖搜圖：從相似網頁標題找出「柴犬」", ViewControl.imageKeyTerms(lens).contains("柴犬"), true);
         check("重點詞加「」後整個保留", names(qp.parse(ViewControl.quoteTerms(List.of("為了與你相遇", "貝利")))), List.of("為了與你相遇", "貝利"));
         check("非人名：柴犬", qp.buildSearchQuery("柴犬", qp.parse("柴犬")), "柴犬 電影");
     }
@@ -347,6 +471,29 @@ public class Stage4Test {
         check("語言：韓文", Language.detect("강아지"), Language.KO);
         check("語言：日文（有假名）", Language.detect("犬の映画"), Language.JA);
         check("語言：日文（只有漢字但有「映画」）", Language.detect("犬 映画"), Language.JA);
+        check("長文字：結尾的決定", ViewControl.findDecision("我想看跟貓有關的電影。可是貓片太療癒了，不然看恐怖片好了！可是我今天不想被嚇到欸。到底要選什麼啦……，好啦看鋼鐵人好了。"), "鋼鐵人");
+        check("長文字：開頭的決定", ViewControl.findDecision("我要看鋼鐵人，因為我最近很喜歡科技，而且主角很帥，他演得超級好"), "鋼鐵人");
+        check("長文字：一直猶豫沒有決定", ViewControl.findDecision("可是恐怖片好可怕，但愛情片又太浪漫了，會不會太無聊呢"), null);
+        check("語言：俄文", Language.detect("собака"), Language.RU);
+        check("語言：德文（特有字母）", Language.detect("Zeitreise für Kinder"), Language.DE);
+        check("語言：德文（常見單字）", Language.detect("Hund"), Language.DE);
+        check("語言：法文（特有字母）", Language.detect("voyage à travers le temps"), Language.FR);
+        check("語言：法文（常見單字）", Language.detect("chien"), Language.FR);
+        check("語言：西班牙文的 é 不會被當法文", Language.detect("película"), Language.ES);
+        check("語言：英文不受影響", Language.detect("time travel"), Language.EN);
+        check("語言：夾雜外語人名的英文長文仍是英文",
+                Language.detect("Bacillus Calmette-Guérin is a classical agonist that has demonstrated strong effects in the treatment of cancer"), Language.EN);
+        check("語言：整句西班牙文不受影響", Language.detect("una película de perros que es muy buena"), Language.ES);
+        check("語言：整句法文不受影響", Language.detect("un film sur les chiens avec une belle histoire"), Language.FR);
+        QueryProcessor ruQp = new QueryProcessor(new KeywordDictionary(Language.RU));
+        check("俄文：補「фильм」再搜尋", ruQp.buildSearchQuery("собака", ruQp.parse("собака")), "собака фильм");
+        check("俄文：已經有「фильм」不再補", ruQp.buildSearchQuery("собака фильм", ruQp.parse("собака фильм")), "собака фильм");
+        QueryProcessor deQp = new QueryProcessor(new KeywordDictionary(Language.DE));
+        check("德文：補「Film」再搜尋", deQp.buildSearchQuery("Hund", deQp.parse("Hund")), "Hund Film");
+        QueryProcessor frQp = new QueryProcessor(new KeywordDictionary(Language.FR));
+        check("法文：電影詞在字典裡", new KeywordDictionary(Language.FR).lookup("bande-annonce"), KeywordCategory.CORE);
+        check("法文：補「film」再搜尋", frQp.buildSearchQuery("chien", frQp.parse("chien")), "chien film");
+        check("俄文：Google 設定為俄羅斯", Language.RU.getGl(), "ru");
 
         check("字典：英文 movie 是核心詞", new KeywordDictionary(Language.EN).lookup("movie"), KeywordCategory.CORE);
         check("字典：西班牙文 película 是核心詞", new KeywordDictionary(Language.ES).lookup("película"), KeywordCategory.CORE);
@@ -404,8 +551,13 @@ public class Stage4Test {
         return t;
     }
 
+    /** 文字放在摘要（不是標題），測試一般的計分規則；標題加權另外測 */
     static double pageScore(TermMatcher tm, Map<String, KeywordCategory> cats, String text) {
-        Node n = new Node(text, "https://x.example/", "");
+        return pageScore(tm, cats, "", text);
+    }
+
+    static double pageScore(TermMatcher tm, Map<String, KeywordCategory> cats, String title, String snippet) {
+        Node n = new Node(title, "https://x.example/", snippet);
         n.buildKeywords(tm, cats);
         return round(n.calculateSum());
     }
@@ -431,6 +583,102 @@ public class Stage4Test {
     }
 
     static double round(double d) { return Math.round(d * 100) / 100.0; }
+
+    /** 快取：搜尋 API 結果的檔案快取、整個搜尋結果的記憶體快取 */
+    static void testCache() throws Exception {
+        Path dir = Files.createTempDirectory("cache");
+        SearchCache fileCache = new SearchCache(dir, java.time.Duration.ofHours(1));
+        String key = SearchCache.key("SERPAPI", "ZH", "10", "狗");
+        check("檔案快取：key 固定", SearchCache.key("SERPAPI", "ZH", "10", "狗"), key);
+        check("檔案快取：查詢不同 key 就不同", SearchCache.key("SERPAPI", "ZH", "10", "貓").equals(key), false);
+        check("檔案快取：沒有時回傳 null", fileCache.get(key) == null, true);
+        fileCache.put(key, List.of(new Node("忠犬\t小八", "https://a.example/1", "狗 電影"),
+                new Node("養狗須知", "https://b.example/2", "寵物")));
+        List<Node> got = fileCache.get(key);
+        check("檔案快取：存兩筆讀兩筆", got.size(), 2);
+        check("檔案快取：保留原始順序與名次", got.get(1).getUrl() + "#" + got.get(1).getOriginalRank(), "https://b.example/2#2");
+        check("檔案快取：標題裡的 tab 換成空白", got.get(0).getTitle(), "忠犬 小八");
+        check("檔案快取：剛存的是 0 分鐘前", fileCache.ageMinutes(key), 0L);
+        Files.setLastModifiedTime(dir.resolve(key + ".tsv"),
+                java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 2 * 3600_000L));
+        check("檔案快取：超過有效時間就不用", fileCache.get(key) == null && fileCache.ageMinutes(key) == -1, true);
+
+        // 有金鑰時從快取讀，不呼叫 API（快取裡先放好結果，API 金鑰是假的，真的呼叫就會失敗）
+        Path cfg = Files.createTempFile("cfg", ".properties");
+        Files.writeString(cfg, "SEARCH_PROVIDER=SERPAPI\nSERPAPI_KEY=test\nCACHE_DIR=" + dir.toString().replace("\\", "/") + "\n");
+        SearchApiClient client = SearchApiClient.fromConfig(new AppConfig(cfg));
+        check("有金鑰時開啟快取", client.hasCache(), true);
+        fileCache.put(key, List.of(new Node("忠犬小八", "https://a.example/1", "狗 電影")));
+        check("搜尋時先用快取，不花 API", client.search("狗", 10, Language.ZH).get(0).getTitle(), "忠犬小八");
+        check("可以查到快取存了幾分鐘", client.cachedAgeMinutes("狗", 10, Language.ZH), 0L);
+        check("沒快取過的搜尋回傳 -1", client.cachedAgeMinutes("貓", 10, Language.ZH), -1L);
+        Files.writeString(cfg, "SEARCH_PROVIDER=SERPAPI\nSERPAPI_KEY=test\nCACHE_HOURS=0\n");
+        check("CACHE_HOURS=0 不快取", SearchApiClient.fromConfig(new AppConfig(cfg)).hasCache(), false);
+        Files.writeString(cfg, "SEARCH_PROVIDER=SEEDS\n");
+        check("離線清單不快取", SearchApiClient.fromConfig(new AppConfig(cfg)).hasCache(), false);
+
+        // 記憶體快取：時鐘可以換掉，模擬時間經過
+        long[] now = {0};
+        ResultCache<String> rc = new ResultCache<>(2, 1000, () -> now[0]);
+        rc.put("狗", "結果A");
+        now[0] = 500;
+        check("記憶體快取：有效時間內拿得到", rc.get("狗"), "結果A");
+        check("記憶體快取：存了幾秒", rc.ageSeconds("狗"), 0L);
+        now[0] = 1501;
+        check("記憶體快取：過期就拿不到", rc.get("狗") == null, true);
+        rc.put("a", "1");
+        rc.put("b", "2");
+        rc.get("a");
+        rc.put("c", "3");
+        check("記憶體快取：滿了先丟最久沒用的", rc.get("b") == null && rc.get("a") != null && rc.get("c") != null, true);
+
+        SearchOptions o1 = new SearchOptions(), o2 = new SearchOptions();
+        check("選項相同時 signature 相同", o1.signature(), o2.signature());
+        o2.top = 3;
+        check("選項不同時 signature 不同", o1.signature().equals(o2.signature()), false);
+    }
+
+    /** Stage 6 評估工具：CSV 讀寫、Precision@5、prompt */
+    static void testEvaluate() throws Exception {
+        String[] tricky = {"與電影無直接關係的詞", "狗", "ours", "1", "《忠犬小八》, \"經典\"\n第二行", "https://a.example/1", ""};
+        Path csv = Files.createTempFile("results", ".csv");
+        Evaluate.writeCsv(csv, List.of(tricky, new String[]{"與電影無直接關係的詞", "狗", "direct", "1", "養狗須知", "https://b.example/2", ""}));
+        List<String[]> back = Evaluate.readCsv(csv);
+        check("評估：CSV 寫入再讀回筆數相同（標題列略過）", back.size(), 2);
+        check("評估：逗號、引號、換行都能正確讀回", back.get(0)[4], tricky[4]);
+        Path oldCsv = Files.createTempFile("old", ".csv");
+        Files.writeString(oldCsv, "query,source,rank,title,url,relevant\n狗,ours,1,t,u,1\n");
+        check("評估：舊格式（沒有 category 欄）也讀得懂", Evaluate.readCsv(oldCsv).get(0)[Evaluate.C_RELEVANT], "1");
+        check("評估：CSV 有 BOM，Excel 打開中文不亂碼", Files.readAllBytes(csv)[0] == (byte) 0xEF, true);
+
+        List<String[]> rows = new ArrayList<>();
+        // 本系統：查詢 A 相關 4/5，查詢 B 相關 3/5 → 平均 0.7；直接搜尋：A 1/5、B 2/5 → 平均 0.3
+        int[][] ours = {{1, 1, 1, 1, 0}, {1, 1, 1, 0, 0}}, direct = {{1, 0, 0, 0, 0}, {1, 1, 0, 0, 0}};
+        String[] qs = {"A", "B"}, cats = {"電影名稱", "劇情描述"};
+        for (int q = 0; q < 2; q++) {
+            for (int i = 0; i < 5; i++) {
+                rows.add(new String[]{cats[q], qs[q], "ours", String.valueOf(i + 1), "t", "u", String.valueOf(ours[q][i])});
+                rows.add(new String[]{cats[q], qs[q], "direct", String.valueOf(i + 1), "t", "u", String.valueOf(direct[q][i])});
+            }
+        }
+        rows.add(new String[]{"電影名稱", "A", "chatgpt", "1", "t", "u", ""});   // 沒標記的不算
+        Map<String, Double> p = Evaluate.precisionAtK(rows);
+        check("評估：本系統平均 Precision@5", round(p.get("ours")), 0.7);
+        check("評估：直接搜尋平均 Precision@5", round(p.get("direct")), 0.3);
+        check("評估：沒標記的來源不算", p.containsKey("chatgpt"), false);
+        check("評估：只算「電影名稱」類別", round(Evaluate.precisionAtK(rows, "電影名稱").get("ours")), 0.8);
+        check("評估：只算「劇情描述」類別", round(Evaluate.precisionAtK(rows, "劇情描述").get("direct")), 0.4);
+
+        List<String[]> qsParsed = Evaluate.parseQueries(List.of("# 註解", "## 電影名稱", "鋼鐵人", "", "## 劇情描述", "會轉世的狗"));
+        check("題庫：讀到 2 個查詢（註解、空行略過）", qsParsed.size(), 2);
+        check("題庫：「## 類別」套用到下面的查詢", qsParsed.get(1)[0] + "/" + qsParsed.get(1)[1], "劇情描述/會轉世的狗");
+        check("題庫：預設題庫依期中報告的使用者輸入類型分 7 類",
+                Evaluate.parseQueries(List.of(Evaluate.DEFAULT_QUERIES.split("\n"))).stream().map(x -> x[0]).distinct().count(), 7L);
+
+        String prompt = Evaluate.prompt("量子力學");
+        check("評估：prompt 含查詢詞", prompt.contains("「量子力學」"), true);
+        check("評估：prompt 含評分規則（負面詞、標題加權）", prompt.contains("負面詞") && prompt.contains("標題"), true);
+    }
 
     static void check(String name, Object actual, Object expected) {
         boolean ok = Objects.equals(actual, expected);

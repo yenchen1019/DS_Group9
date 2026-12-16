@@ -3,6 +3,7 @@
  * QUERY：使用者輸入、但不在字典中的詞（例如「狗」）。
  * EXTENDED：語意分析找出的延伸詞。SPLIT：查詢詞拆出的單字（例如「桌墊」→ 桌、墊）。
  * FRANCHISE / MERCH：電影作品與角色、電影周邊詞，讓「鋼鐵人桌墊」這種沒寫「電影」兩字的周邊商品也能加分。
+ * NEGATIVE：盜版、博弈、色情等負面詞，扣分壓低這類網頁（電影搜尋很容易搜到盜版線上看網站）。
  */
 public enum KeywordCategory {
     /** Stage 4：語意分析找出的延伸關鍵字 */
@@ -22,7 +23,9 @@ public enum KeywordCategory {
     CINEMA("影城名稱", 2),
     REVIEW("評價與口碑", 1),
     PLOT("劇情細節", 1),
-    FOOD("飲食", 1);
+    FOOD("飲食", 1),
+    /** 負面詞：每出現一次扣 15 分（比一個核心詞 +10 還重），不受相關係數打折 */
+    NEGATIVE("負面詞", -15);
 
     private final String label;
     private final double weight;

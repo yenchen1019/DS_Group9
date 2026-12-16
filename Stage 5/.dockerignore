@@ -1,0 +1,5 @@
+config.properties
+cache/
+out/
+web/node_modules/
+web/dist/

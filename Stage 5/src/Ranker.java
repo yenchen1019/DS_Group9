@@ -16,7 +16,10 @@ public class Ranker {
             "rottentomatoes.com", "metacritic.com",            // 英文
             "filmaffinity.com", "sensacine.com",               // 西班牙文
             "movie.naver.com", "cine21.com", "kmdb.or.kr",     // 韓文
-            "eiga.com", "filmarks.com", "movies.yahoo.co.jp"   // 日文
+            "eiga.com", "filmarks.com", "movies.yahoo.co.jp",  // 日文
+            "filmstarts.de", "moviepilot.de", "kino.de",       // 德文
+            "allocine.fr", "senscritique.com",                 // 法文
+            "kinopoisk.ru", "kino-teatr.ru", "ivi.ru"          // 俄文
     };
     private static final double MOVIE_FACTOR = 2.0;
     private static final double MOVIE_BONUS = 30.0;
@@ -25,7 +28,8 @@ public class Ranker {
     private static final String[] NEWS_SITES = {
             "ettoday.net", "ebc.net.tw", "sohu.com", "udn.com", "chinatimes.com",
             "ltn.com.tw", "setn.com", "tvbs.com.tw", "nownews.com", "mirrormedia.mg",
-            "news.yahoo.com", "sina.com", "sina.com.cn", "storm.mg"
+            "news.yahoo.com", "sina.com", "sina.com.cn", "storm.mg",
+            "people.com.cn", "xinhuanet.com", "chinanews.com", "cna.com.tw"
     };
     private static final double NEWS_FACTOR = 0.5;
 
@@ -48,6 +52,18 @@ public class Ranker {
         if (matches(host, MOVIE_SITES)) return score * MOVIE_FACTOR + MOVIE_BONUS;
         if (matches(host, NEWS_SITES)) return score * NEWS_FACTOR;
         return score;
+    }
+
+    /** 網站加權的說明（分數說明用）；沒有加權時回傳空字串 */
+    public static String siteRule(String url) {
+        String host = hostOf(url);
+        if (matches(host, MOVIE_SITES)) return "電影資料網站 ×" + fmt(MOVIE_FACTOR) + " + " + fmt(MOVIE_BONUS);
+        if (matches(host, NEWS_SITES)) return "新聞八卦網站 ×" + fmt(NEWS_FACTOR);
+        return "";
+    }
+
+    private static String fmt(double d) {
+        return d == Math.floor(d) ? String.valueOf((long) d) : String.valueOf(d);
     }
 
     /** 是不是電影資料網站（開眼、豆瓣、IMDb、維基百科…） */
