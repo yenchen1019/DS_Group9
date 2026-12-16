@@ -7,7 +7,7 @@ import java.util.*;
 
 /**
  * 不需要網路與 API 金鑰的測試：在本機開一個小網站，用 seeds 模式跑完整流程。
- * 執行：./run.sh test
+ * 執行：./run.sh test（Stage 4 與 Stage 5 共用同一份測試，類別名稱沿用 Stage4Test）
  */
 public class Stage4Test {
     private static int failures = 0;

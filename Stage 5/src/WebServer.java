@@ -9,7 +9,7 @@ import java.nio.file.Paths;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Stage 5 的 HTTP 入口：只提供電影搜尋 JSON，不提供檔案或圖片上傳。 */
+/** Stage 5 的 HTTP 入口：提供電影搜尋 JSON，並提供前端靜態檔（web/dist）；埠號可用環境變數 PORT 指定。不提供檔案或圖片上傳。 */
 public class WebServer {
     private static final int DEFAULT_TOP = 5;
 
