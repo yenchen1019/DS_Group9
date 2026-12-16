@@ -9,7 +9,7 @@
 # BRAVE_API_KEY=你的 key
 
 # --- SerpAPI ---
-# SERPAPI_KEY=801ee0b2870c7e5dacb560760b12cda4f39189e76eefb5a09528d355cf7ae5f9
+# SERPAPI_KEY=你的 key
 
 
 # 強制指定來源：GOOGLE / BRAVE / SERPAPI / SEEDS（不填則自動判斷）
