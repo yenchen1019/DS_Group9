@@ -29,7 +29,7 @@ jobs:
       - name: 取得程式碼
         uses: actions/checkout@v4
 
-      # 程式使用 Java 21（README 與 Dockerfile 也是 21）；Java 17 無法編譯 ResultCache.java
+      # 程式使用 Java 21（README 與 Dockerfile 也是 21）
       - name: 安裝 Java 21
         uses: actions/setup-java@v4
         with:
