@@ -3,3 +3,6 @@ cache/
 out/
 web/node_modules/
 web/dist/
+web-dist/
+cache_backup_*/
+/node_modules/

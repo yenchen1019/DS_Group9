@@ -211,6 +211,8 @@ public class Stage4Test {
         // 人名判斷
         check("人名：郁方", qp.buildSearchQuery("郁方", qp.parse("郁方")), "郁方 電影作品 主演");
         check("人名：歐陽娜娜", qp.buildSearchQuery("歐陽娜娜", qp.parse("歐陽娜娜")), "歐陽娜娜 電影作品 主演");
+        check("人名：申惟旻", qp.buildSearchQuery("申惟旻", qp.parse("申惟旻")), "申惟旻 電影作品 主演");
+        check("人名：傅培梅", qp.buildSearchQuery("傅培梅", qp.parse("傅培梅")), "傅培梅 電影作品 主演");
         check("非人名：桌墊", qp.buildSearchQuery("桌墊", qp.parse("桌墊")), "桌墊 電影");
         check("非人名：龍貓", qp.buildSearchQuery("龍貓", qp.parse("龍貓")), "龍貓 電影");
 

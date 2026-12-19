@@ -263,7 +263,9 @@ public class SearchKeywordCommand extends AbstractCommand {
                 // 人名不做（冷門人名容易被拆字帶到無關的主題）
                 current = buildResults(concat(firstPassTrees, secondPassTrees), relatedTerms, queryWords, true);
                 if (!personQuery && !queryWords.isEmpty() && !hasType(keepOnlyRelated(current, queryWords), ResultType.MOVIE)) {
-                    List<Tree> pool = treesForAnalysis(dedupeByTitle(ranker.rank(concat(firstPassTrees, secondPassTrees)), true), queryWords);
+                    List<Tree> analysisPool = new ArrayList<>(concat(firstPassTrees, secondPassTrees));
+                    analysisPool.addAll(titleOnlyTrees(analysisPool, scoringMatcher, scoringCategories));
+                    List<Tree> pool = treesForAnalysis(dedupeByTitle(ranker.rank(analysisPool), true), queryWords);
                     List<String> topics = new ArrayList<>(SemanticAnalyzer.extractExtendedKeywords(pool, keywords, 5, language));
                     topics.removeIf(dictionary::contains);
                     String topic = chooseTopic(pool, topics);
@@ -356,6 +358,29 @@ public class SearchKeywordCommand extends AbstractCommand {
      * 照 Google 的順序列出結果：已經下載過的網頁沿用算好的分數和分類，
      * 沒下載過的只用標題和摘要計分（不再另外連線，避免拖慢）。原排名設成 Google 的名次，畫面會顯示「＝0」。
      */
+    /**
+     * 語意分析用的補充網頁：搜尋 API 回傳過、但沒有被下載成網頁的網址（社群網站在黑名單裡不爬）。
+     * 只拿它們的標題與摘要找主題詞，不下載、不計分、也不會出現在結果裡。
+     * 例如「烏拉呀哈」的搜尋結果有時幾乎都是 Instagram，不補這些就抽不出「烏薩奇」，
+     * 步驟 5（改找相關主題）等於永遠不會啟動。
+     */
+    private List<Tree> titleOnlyTrees(List<Tree> fetched, TermMatcher matcher, Map<String, KeywordCategory> categories) {
+        Set<String> seen = seenUrlKeys(fetched);
+        List<Tree> out = new ArrayList<>();
+        for (List<Node> raw : apiResults.values()) {
+            for (Node n : raw) {
+                if (n.getTitle() == null || n.getTitle().isBlank()) continue;
+                if (!seen.add(urlKey(n.getUrl()))) continue;
+                Node root = new Node(n.getTitle(), n.getUrl(), n.getSnippet());
+                root.buildKeywords(matcher, categories);
+                Tree t = new Tree(root, urlFilter);
+                t.computeScore();
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
     /**
      * 自己找到的結果不滿 top 筆時，照 Google 的順序把剩下的位子補滿，已經出現過的網址跳過。
      * 補上的放在自己的結果後面，使用者看得出哪些是我們排的、哪些是補的。
